@@ -415,5 +415,19 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
     - ArrowDown baja el stake en la rueda.
   - **Tope del 2 %:** usa el `maxRiskSingle` por defecto (`shortcut:` en `components/picks/register.tsx`). Leer el
     valor real cuando F4 muestre los ajustes del bankroll.
-  - **Sin verificar con datos reales de Neon:** leer los picks escribe la caché, y por eso quedó a la espera de
-    aprobación.
+- **Verificación con Neon real (solo lectura, aprobada, sin registrar apuestas):** Inicio cargó con datos reales.
+  - **Picks:** pick del día FSV Mainz 05 vs Union Berlin, Más de 2,5 a 1,50, modelo 92 %, más 1 pick extra. Las
+    cuotas son de casa de apuestas (sin el flag `POISSON_FAIR_ODDS`).
+  - **Header:** bankroll real y el estado de la API.
+  - **Lo que se vio:**
+    - **Tiempo de carga:** el primer cálculo del día tardó unos 4 minutos. El plan de API-Football permite 10
+      consultas por minuto, devuelve 429 y el backend cae a rosters y cuotas de respaldo. Mientras tanto la UI muestra
+      el esqueleto sin decir que está calculando.
+    - **View Transition:** el de F2 se aborta por timeout (`TimeoutError` en consola, inofensivo) cuando la sección se
+      resuelve tan tarde.
+- **Pendientes nuevos para F4, de esa prueba:**
+  - Aviso de "calculando el día" cuando la carga pasa de unos segundos.
+  - Silenciar o evitar el timeout del View Transition en cargas largas.
+  - Mostrar el flag `POISSON_FAIR_ODDS` cuando un pick no tenga cuota real, porque en ese caso el value no significa
+    nada.
+  - Evaluar precalentar la caché de predict con un cron antes de que Jaime abra la app.
