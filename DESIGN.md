@@ -194,7 +194,7 @@ Un verde cancha casi negro sostiene todo; el papel cálido da el texto y una sol
 
 ## Layout
 
-Mobile-first a 390×844, luego escritorio a 1440×900. Contenedor centrado de 72rem (`max-w-6xl`) con medianil de 16 px que sube a 32 px desde `md`. Las secciones se separan con un borde superior y 48 px de aire vertical (64 px en `md`); las tarjetas usan 20 px de relleno (28 px en el héroe de escritorio). Las grillas colapsan a una columna en móvil y se abren a dos (o `1fr 20rem` para pick + barra de probabilidad) desde `md`. Las tablas esconden columnas secundarias bajo `sm` en vez de desbordar. La navegación de escritorio es un dock flotante; la barra inferior de Android llega en F2.
+Mobile-first a 390×844, luego escritorio a 1440×900. Contenedor centrado de 72rem (`max-w-6xl`) con medianil de 16 px que sube a 32 px desde `md`. Las secciones se separan con un borde superior y 48 px de aire vertical (64 px en `md`); las tarjetas usan 20 px de relleno (28 px en el héroe de escritorio). Las grillas colapsan a una columna en móvil y se abren a dos (o `1fr 20rem` para pick + barra de probabilidad) desde `md`. Las tablas esconden columnas secundarias bajo `sm` en vez de desbordar. La navegación de escritorio es un dock flotante; en Android, una barra inferior fija.
 
 ## Elevation & Depth
 

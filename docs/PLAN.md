@@ -47,7 +47,9 @@ predicción) y la misma base de datos **Neon PostgreSQL** con todo el historial.
 | Gráficos | **Bklit UI** (d3 + Motion, registry shadcn) | **Recharts descartado** (redundante) |
 | Iconos | **Lucide** (`lucide-react`, ISC, gratis) + **lucide-animated** (MIT, registry `@lucide-animated`) | F1: lucide-animated solo para íconos que animan por estado o en navegación (Dock/barra inferior, confirmación, liquidando); el resto, `lucide-react` estático |
 | Tema claro/oscuro | **next-themes** (oscuro por defecto) | — |
-| PWA | **`app/manifest.ts` nativo de Next** + service worker mínimo | Serwist solo si F2 confirma que se necesita modo offline |
+| Transiciones de página | **`<ViewTransition>` de React** (App Router, sin flag) en `app/template.tsx` | F2: gana a `AnimatePresence`, que necesita congelar el router para animar la salida. Clase `.page`: sale en 150 ms, entra en 240 ms, sin bloquear clics |
+| Validación de respuestas en el cliente | **zod** (ya instalada) | F2: el header valida `/api/bankroll` y `/api/quota` antes de mostrar nada |
+| PWA | **`app/manifest.ts` nativo de Next**, sin service worker | **F2: Serwist descartado, sin modo offline.** Chromium ya no exige service worker para instalar (`beforeinstallprompt` dispara sin él). Picks, cuotas y bankroll son datos vivos: mostrarlos cacheados sin conexión podría llevar a apostar con información vieja. Se revisa solo si aparece un caso de uso real |
 | App nativa | **Tauri 2** (Windows .msi + Android .apk) en F8 | Requiere instalar Rust + Android SDK/NDK |
 | Tests e2e | **Playwright** (`@playwright/test`) proyectos Desktop Edge + Pixel 7 | Agente: `@playwright/cli` con skills |
 | Mapa del código | **Graphify** (`graphifyy`, skill de proyecto) | Para navegar el backend sin re-leer todo |
@@ -163,14 +165,14 @@ Cada fase termina con: commit(s) en `main` firmados por Jaime-SC, `docs/PLAN.md`
 - [x] Página `/lab` (solo dev) con todos los componentes elegidos en ambos temas
 - [x] `/impeccable critique` + `impeccable detect` sobre `/lab` sin hallazgos graves
 
-### F2 — Shell de la aplicación + PWA
-- [ ] Layout adaptativo: **Dock** en escritorio (Windows), **barra inferior** en Android
-- [ ] Transiciones entre páginas (Motion `AnimatePresence` / View Transitions)
-- [ ] Toggle de tema animado, persistencia, sin flash al cargar
-- [ ] Header con bankroll (Number Flow) + cuota API-Football (Status Island)
-- [ ] PWA: `manifest.ts`, iconos maskable, `theme_color` = `#1B4532`, prompt de instalación
-- [ ] Decidir si hace falta offline (Serwist) — registrar decisión aquí
-- [ ] Playwright: navegación y tema en Desktop Edge + Pixel 7
+### F2 — Shell de la aplicación + PWA ✅
+- [x] Layout adaptativo: **Dock** en escritorio (Windows), **barra inferior** en Android
+- [x] Transiciones entre páginas (Motion `AnimatePresence` / View Transitions)
+- [x] Toggle de tema animado, persistencia, sin flash al cargar
+- [x] Header con bankroll (Number Flow) + cuota API-Football (Status Island)
+- [x] PWA: `manifest.ts`, iconos maskable, `theme_color` = `#1B4532`, prompt de instalación
+- [x] Decidir si hace falta offline (Serwist) — registrar decisión aquí: **no** (ver tabla de librerías)
+- [x] Playwright: navegación y tema en Desktop Edge + Pixel 7
 
 ### F3 — Pantallas núcleo (con datos reales de Neon)
 - [ ] **Inicio / Picks seguros** (`/api/predict`): pick del día (Magic Card), lista, filtros de liga/país
@@ -266,3 +268,56 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
 - **Pendientes:** unificar formato CLP (`lib/utils.formatCLP` "$5.000 CLP" vs `Intl` "$5.000")
   antes de F3; demo de estado de error en Status Island; barra inferior Android y Dock reales en F2.
 
+
+### 2026-11-28 — F2 cerrada
+- **Rama apilada:** `f2-app-shell` sale de `f1-design-system`, porque la PR de F1 seguía abierta y `main`
+  no tenía el sistema de diseño. La PR de F2 va a `main` e incluye F1 hasta que esa se fusione.
+- **Shell** en `app/layout.tsx`: header fijo arriba, `components/shell/app-nav.tsx` con el **Dock** de
+  Magic UI desde `md` (≥ 768 px) y una **barra inferior** fija bajo `md` (5 pestañas de 56 px,
+  `safe-area-inset-bottom`, la activa lleva una píldora deslizante y la etiqueta en negrita, más
+  `aria-current`). En el Dock, la activa lleva círculo relleno y un punto. Íconos lucide-animated (se agregó
+  `users` para Equipos). Enlace "Saltar al contenido". `devIndicators: false`: el indicador de Next tapaba "Inicio".
+- **Transiciones:** `<ViewTransition default="page">` de React en `app/template.tsx` (el template se
+  remonta en cada navegación; el layout no). La página saliente se va en 150 ms y la nueva entra en 240 ms
+  con 6 px de desplazamiento. `::view-transition { pointer-events: none }` evita bloquear clics. Con
+  movimiento reducido no hay animación. `AnimatePresence` se descartó (ver tabla).
+- **Tema:** next-themes + Animated Theme Toggler en el header (el de `/lab` se quitó). Oscuro por
+  defecto y persistente. El script de next-themes pone la clase antes de pintar; Playwright lo verifica en
+  `domcontentloaded` tras recargar, en ambos temas.
+- **Header (solo lectura):** `GET /api/bankroll` y `GET /api/quota`, validados con zod. El bankroll se
+  muestra con Number Flow y además como texto sr-only, porque Number Flow lee los dígitos sueltos. Si falla,
+  muestra "Reintentar". La cuota de API-Football va en la Status Island con 5 estados: consultando, normal,
+  baja (≤ 20 %), sin sincronizar (`fromHeaders: false`, sin reintento) y error con "Reintentar".
+  **En la UI nunca se dice "cuota" para esto:** en apuestas, cuota es la cuota de la apuesta.
+  Se usa "API 62/100".
+- **Formato CLP:** un único formateador de UI, `components/format.ts` (`Intl` es-CL, sin decimales,
+  "$5.000"); `CLP` también alimenta `<NumberFlow format>`. `lib/utils.formatCLP` ("$5.000 CLP") queda
+  solo para el backend congelado. `/lab` ya lo usa.
+- **PWA:** `app/manifest.ts` (`theme_color` #1B4532, fondo #0B1C14, `display: standalone`), iconos
+  192/512 y maskable 512 en `public/icons/` (generados con la paleta y Big Shoulders). El prompt de
+  instalación usa `beforeinstallprompt`; "Ahora no" o el rechazo del navegador lo silencian para siempre
+  (`localStorage`). **Sin service worker y sin offline** (ver tabla).
+- **Breakpoints:** `sm` (640 px) muestra la marca completa y la isla sin tope de ancho; `md` (768 px)
+  cambia de barra inferior a Dock.
+- **Placeholders** de Inicio, Historial, Stats, Salud y Equipos con `EmptyScreen` (Background Paths con
+  `speed={0}`: dibuja y se queda quieto, sin loop sin pausa).
+- **Status Island (vendorizada):** textos accesibles en español; en móvil la píldora cerrada oculta el
+  chip inerte de acción (el "Reintentar" real está en la lista abierta). Esto cierra el pendiente de F1 sobre
+  el estado de error.
+- **Playwright** (20/20, Desktop Edge + Pixel 7): navegación por Dock y barra, `aria-current`, zonas
+  ≥ 44 px, tema y persistencia, header con cuota normal/baja/sin sincronizar y con ambas APIs caídas,
+  manifest e iconos, y prompt de instalación. `e2e/fixtures.ts` simula `/api/bankroll` y `/api/quota` en
+  **todos** los tests: ninguno toca Neon.
+- **Calidad:** `impeccable detect` sin hallazgos en los archivos de F2 (los 11 avisos son de componentes
+  vendorizados de F1; `flat-type-hierarchy` sobre el HTML del build es falso positivo porque no carga el CSS).
+  `/impeccable critique` 23/40: se corrigieron el número cortado en móvil, el término "cuota", los errores
+  inconsistentes, la jerga "Fase N" en los vacíos, la animación infinita y los textos en inglés.
+  `/ponytail-audit`: se añadió `try/finally` al prompt de instalación y un test del estado sin sincronizar.
+- **Pendientes para F3:**
+  - `GET /api/quota` puede escribir en Neon: si hoy no está sincronizada, el backend llama a `/status` de
+    API-Football y guarda el snapshot. Lo mismo hace el v1. Decidir si el header debe evitarlo.
+  - `GET /api/bankroll` inserta valores por defecto si falta la fila (hoy existe).
+  - Refrescar el bankroll del header tras registrar una apuesta.
+  - Dock solo con íconos en escritorio (etiqueta al hover/foco): evaluar etiquetas visibles.
+  - `themeColor` fijo #1B4532 en ambos temas.
+  - Si `beforeinstallprompt` dispara antes de hidratar, esa visita no muestra el prompt.

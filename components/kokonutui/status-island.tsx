@@ -400,7 +400,7 @@ export function StatusIsland({
                 {expanded ? (
                   <motion.ul
                     animate={{ opacity: 1, filter: "blur(0px)" }}
-                    aria-label="Tasks"
+                    aria-label="Avisos"
                     className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3.5 px-4 py-3.5 outline-none"
                     initial={{ opacity: 0, filter: "blur(4px)" }}
                     key="list"
@@ -418,7 +418,7 @@ export function StatusIsland({
                 ) : (
                   <button
                     aria-expanded={false}
-                    aria-label={`${describe(current)}. ${tasks.length} ${tasks.length === 1 ? "task" : "tasks"}, show all`}
+                    aria-label={`${describe(current)}. ${tasks.length} ${tasks.length === 1 ? "aviso" : "avisos"}, ver todos`}
                     className="flex h-10 max-w-[calc(100vw-2rem)] items-center px-4 text-left focus-visible:outline-none"
                     onClick={() => setOpen(true)}
                     ref={pillRef}
@@ -434,7 +434,7 @@ export function StatusIsland({
                         layout="position"
                         transition={SWAP}
                       >
-                        <div className="flex min-w-48 items-center gap-2.5">
+                        <div className="flex min-w-0 items-center gap-2.5">
                           <TaskIcon task={current} />
                           <span className="min-w-0 flex-1 truncate text-[13px] leading-4">
                             {current.label}
@@ -445,7 +445,8 @@ export function StatusIsland({
                               </span>
                             ) : null}
                           </span>
-                          <span className="pl-3">
+                          {/* CareWea: on phones the inert chip ate the label; the real action lives in the opened list. */}
+                          <span className="hidden pl-3 sm:inline">
                             <TaskTrailingInert task={current} />
                           </span>
                         </div>

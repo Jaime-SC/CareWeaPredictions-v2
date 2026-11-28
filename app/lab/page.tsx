@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Lab } from "./lab";
 
 export const metadata: Metadata = {
-  title: "Lab · CareWeaPredictions",
+  title: "Lab",
   robots: { index: false, follow: false },
 };
 

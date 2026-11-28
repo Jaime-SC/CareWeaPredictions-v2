@@ -292,3 +292,33 @@
   animation: none;
   mix-blend-mode: normal;
 }
+
+/* Page transitions (React <ViewTransition default="page"> in app/template.tsx).
+   Old page out in 150 ms, new in 240 ms; clicks pass through so nothing waits on the animation. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(.page) {
+  animation: var(--duration-fast) var(--ease-out-expo) both page-out;
+}
+::view-transition-new(.page) {
+  animation: var(--duration-base) var(--ease-out-expo) both page-in;
+}
+@keyframes page-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

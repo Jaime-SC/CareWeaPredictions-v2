@@ -3,8 +3,7 @@
 import NumberFlow from "@number-flow/react";
 import { curveMonotoneX } from "d3-shape";
 import { motion } from "motion/react";
-import { useTheme } from "next-themes";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { Bar } from "@/components/charts/bar";
 import { BarChart } from "@/components/charts/bar-chart";
 import { BarXAxis } from "@/components/charts/bar-x-axis";
@@ -21,7 +20,7 @@ import WheelPicker from "@/components/kokonutui/wheel-picker";
 import { duration, spring } from "@/components/motion/tokens";
 import { ProbabilityBar } from "@/components/probability-bar";
 import { StatusBadge, type StatusKind } from "@/components/status-badge";
-import { AnimatedThemeToggler } from "@/components/ui/animated-theme-toggler";
+import { CLP, clp } from "@/components/format";
 import { BorderBeam } from "@/components/ui/border-beam";
 import { Button } from "@/components/ui/button";
 import { ChartLineIcon } from "@/components/ui/chart-line";
@@ -35,8 +34,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 /* ── Sample data (static, synthetic) ─────────────────────────────────────── */
 
-const CLP = { style: "currency", currency: "CLP", maximumFractionDigits: 0 } as const;
-const clp = new Intl.NumberFormat("es-CL", CLP);
 const clpCompact = new Intl.NumberFormat("es-CL", { ...CLP, notation: "compact" });
 
 const BANKROLL_DELTAS = [
@@ -113,15 +110,9 @@ const STATUS_KINDS: StatusKind[] = ["won", "lost", "pending", "void", "value", "
 const SUGGESTED_SHARE = 0.01;
 const WARN_SHARE = 0.02;
 
-const noop = () => () => {};
-/** false during SSR/hydration, true after: theme-dependent UI waits for next-themes. */
-const useMounted = () => useSyncExternalStore(noop, () => true, () => false);
-
 /* ── Page ────────────────────────────────────────────────────────────────── */
 
 export function Lab() {
-  const { resolvedTheme, setTheme } = useTheme();
-  const mounted = useMounted();
   const [tasks, setTasks] = useState<IslandTask[]>([
     { id: "quota", label: "Cuota API-Football", detail: "62 de 100 hoy", status: "done" },
   ]);
@@ -144,19 +135,8 @@ export function Lab() {
           </h1>
           <p className="mt-1 text-sm text-pretty text-muted-foreground">Solo desarrollo · datos de ejemplo, sin conexión a Neon.</p>
         </div>
-        <div className="flex items-center gap-3">
-          <StatusIsland tasks={tasks} onDismiss={(id) => setTasks((t) => t.filter((x) => x.id !== id))} />
-          {mounted ? (
-            <AnimatedThemeToggler
-              aria-label="Cambiar tema"
-              className="grid size-10 place-items-center rounded-full border bg-card text-foreground [&_svg]:size-5"
-              theme={resolvedTheme === "light" ? "light" : "dark"}
-              onThemeChange={setTheme}
-            />
-          ) : (
-            <span aria-hidden="true" className="size-10 rounded-full border bg-card" />
-          )}
-        </div>
+        {/* Theme toggle lives in the app header (F2). */}
+        <StatusIsland tasks={tasks} onDismiss={(id) => setTasks((t) => t.filter((x) => x.id !== id))} />
       </header>
 
       <PickOfTheDay onSettle={settle} />
@@ -274,7 +254,7 @@ export function Lab() {
         </TickerPause>
       </Section>
 
-      <Section id="navegacion" title="Navegación" note="Dock con íconos animados (lucide-animated) para escritorio. La barra inferior de Android llega en F2.">
+      <Section id="navegacion" title="Navegación" note="Dock con íconos animados (lucide-animated) para escritorio; en Android, la barra inferior del shell.">
         <Dock className="mt-0" iconMagnification={56}>
           {[
             [HomeIcon, "Inicio"],
