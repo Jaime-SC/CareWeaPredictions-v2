@@ -10,6 +10,13 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+declare global {
+  interface Window {
+    /** Set by the inline script in app/layout.tsx when the event fires before hydration. */
+    __cwpInstall?: BeforeInstallPromptEvent;
+  }
+}
+
 const DISMISSED_KEY = "cwp-install-dismissed";
 
 /** Offers installation once; "Ahora no" (or the browser's own dismiss) silences it for good on this device. */
@@ -18,6 +25,8 @@ export function InstallPrompt() {
 
   useEffect(() => {
     if (localStorage.getItem(DISMISSED_KEY)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reading an event that fired before hydration
+    if (window.__cwpInstall) setDeferred(window.__cwpInstall);
     const onPrompt = (e: Event) => {
       e.preventDefault(); // keep the mini-infobar away; we ask in our own words
       setDeferred(e as BeforeInstallPromptEvent);

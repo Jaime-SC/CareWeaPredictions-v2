@@ -20,6 +20,7 @@ import WheelPicker from "@/components/kokonutui/wheel-picker";
 import { duration, spring } from "@/components/motion/tokens";
 import { ProbabilityBar } from "@/components/probability-bar";
 import { StatusBadge, type StatusKind } from "@/components/status-badge";
+import { TickerPause } from "@/components/ticker-pause";
 import { CLP, clp } from "@/components/format";
 import { BorderBeam } from "@/components/ui/border-beam";
 import { Button } from "@/components/ui/button";
@@ -483,18 +484,5 @@ function MotionTokens() {
         Reproducir springs
       </Button>
     </Section>
-  );
-}
-
-/** WCAG 2.2.2: anything that moves for more than 5 s needs a pause control, not just hover. */
-function TickerPause({ children }: { children: React.ReactNode }) {
-  const [paused, setPaused] = useState(false);
-  return (
-    <div className={paused ? "[&_.animate-marquee]:[animation-play-state:paused]" : undefined}>
-      {children}
-      <Button className="mt-3" variant="ghost" size="sm" aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
-        {paused ? "Reanudar cinta" : "Pausar cinta"}
-      </Button>
-    </div>
   );
 }

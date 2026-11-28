@@ -124,3 +124,18 @@ test("install prompt shows on beforeinstallprompt and stays away once dismissed"
   await page.waitForTimeout(300);
   await expect(card).toBeHidden();
 });
+
+test("install prompt still shows when beforeinstallprompt fires before hydration", async ({ page }) => {
+  // DOMContentLoaded runs before React hydrates: only the inline script in the layout is listening.
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const e = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+        prompt: async () => {},
+        userChoice: Promise.resolve({ outcome: "accepted" }),
+      });
+      window.dispatchEvent(e);
+    });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("complementary", { name: "Instalar la app" })).toBeVisible();
+});

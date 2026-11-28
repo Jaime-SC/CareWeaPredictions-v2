@@ -174,14 +174,28 @@ Cada fase termina con: commit(s) en `main` firmados por Jaime-SC, `docs/PLAN.md`
 - [x] Decidir si hace falta offline (Serwist) — registrar decisión aquí: **no** (ver tabla de librerías)
 - [x] Playwright: navegación y tema en Desktop Edge + Pixel 7
 
-### F3 — Pantallas núcleo (con datos reales de Neon)
-- [ ] **Inicio / Picks seguros** (`/api/predict`): pick del día (Magic Card), lista, filtros de liga/país
+### F3 — Pantallas núcleo (con datos reales de Neon) ✅
+
+**Decisión de escritura (paso 0, aprobada 2026-11-28):** la UI escribe en Neon con una **server action**
+(`app/actions.ts`) que llama a `lib/bet-db.recordBet` y `lib/bankroll-db.debitBankrollTotal` en el
+servidor. `/api/bets/record` no se usa desde el navegador: exige `CRON_SECRET` y ese secreto nunca baja
+al cliente. Backend (`app/api/**`, `lib/**`, `prisma/**`) sin cambios.
+- **Frontera:** zod valida el pick y el stake (entero > 0) antes de tocar la BD.
+- **Acceso:** una server action es un POST público, y la app también es pública. La escritura exige un
+  **código de escritura** (`APP_WRITE_PASSCODE`, solo en el servidor). Se pide una vez y el servidor lo compara
+  en tiempo constante. Si coincide, deja una cookie httpOnly firmada con HMAC (`SameSite=Strict`, `Secure`
+  en producción, 90 días). Como `lib/auth`: abierto en desarrollo si falta la variable, cerrado en producción.
+- **Bankroll, igual que el v1:** primero descuenta el stake (`debit`, rechaza si no alcanza), después registra
+  el ticket. Si falla o el ticket ya existía, devuelve el stake (`refund`). Neon HTTP no tiene transacciones:
+  es compensación manual, como en el v1. Los crons liquidan tickets pero no tocan el bankroll.
+
+- [x] **Inicio / Picks seguros** (`/api/predict`): pick del día (Border Beam), lista, filtros de liga/país
 - ~~**Constructor de combinadas** (`/api/parlay`)~~ — **fuera de alcance (2026-11-26):** la v2 es solo
   picks seguros (simples). `/api/parlay` queda en el backend congelado sin uso en la UI.
-- [ ] **Registrar apuesta** (`/api/bets/record`) con Slide to Confirm
-- [ ] **Historial / bankroll** (`/api/bankroll`, `/api/results`): estados, liquidación
-- [ ] Estados vacíos, carga (skeleton animado) y error en cada pantalla
-- [ ] Playwright e2e de cada flujo en ambos dispositivos
+- [x] **Registrar apuesta** (`/api/bets/record`) con Slide to Confirm
+- [x] **Historial / bankroll** (`/api/bankroll`, `/api/results`): estados, liquidación
+- [x] Estados vacíos, carga (skeleton animado) y error en cada pantalla
+- [x] Playwright e2e de cada flujo en ambos dispositivos
 
 ### F4 — Analítica
 - [ ] **Stats** (`/api/stats`, `/api/stats/summary`): ROI, yield, hit rate con gráficos Bklit
@@ -321,3 +335,85 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   - Dock solo con íconos en escritorio (etiqueta al hover/foco): evaluar etiquetas visibles.
   - `themeColor` fijo #1B4532 en ambos temas.
   - Si `beforeinstallprompt` dispara antes de hidratar, esa visita no muestra el prompt.
+
+### 2026-11-28 — F3 cerrada
+- **Rama apilada:** `f3-core-screens` sale de `f2-app-shell`, porque las PR de F1 y F2 siguen abiertas. La PR va a
+  `main` e incluye F1 y F2 hasta que esas se fusionen.
+- **Escritura y acceso:** ver la decisión del paso 0 arriba. Es la server action `app/actions.ts` (`recordSafeBet`,
+  `unlockWrites`), con zod en la frontera, código de escritura y cookie HMAC (`app/_server/access.ts`), y los descuentos
+  y devoluciones del bankroll al estilo del v1. La devolución de un duplicado queda fuera del `try` para no devolver dos
+  veces. `scripts/verify-write-access.ts` (ya en `npm run verify`, 39/39) comprueba que producción sin código rechaza.
+  Nueva variable `APP_WRITE_PASSCODE` en `.env.example`. **Backend sin cambios.**
+- **Origen de los datos** (todo pasa por `app/_server/source.ts`):
+  - **Inicio:** el handler `GET /api/predict` llamado en el servidor, en el mismo proceso (`safeOnly=true`, `date`,
+    `countries`/`leagueIds`, estrategia por defecto `daily-safe`). Así usa la misma caché de Neon que la ruta y no
+    hace un fetch a sí mismo. Las apuestas ya registradas del día salen de `lib/bet-db.listSafeHistoryForDate` y la
+    tarjeta muestra "Registrada".
+  - **Hoja Registrar apuesta:** el bankroll del header (`/api/bankroll`, ahora un store compartido en
+    `components/shell/bankroll-store.ts`) y el stake sugerido de `lib/stake-engine.calculateSingleStake` (Kelly 25 %,
+    tope 2 %).
+  - **Historial:** `lib/bet-db.listTicketsAsHistory` en un server component, con `connection()` para que `next build`
+    no lo prerenderice leyendo Neon. La liquidación solo se muestra: la UI no la dispara.
+  - **Escrituras que ya hacía el v1:** leer picks puede escribir la caché de predict en Neon (`ApiCache`), igual que la
+    ruta HTTP.
+- **Pantallas:**
+  - **Inicio:** pick del día con Border Beam y `ProbabilityBar`. El resto de la lista con una variante compacta de
+    `ProbabilityBar`, cuota en Geist Mono, y badge de value o riesgo. Debajo, la cinta "Partidos del día" (Marquee con
+    pausa y lista sr-only).
+  - **Filtros en la URL** (`?fecha=&pais=&liga=`), validados contra las opciones: una URL editada vuelve a "hoy, todo".
+    La fecha usa Wheel Picker en móvil y botones segmentados desde `md`.
+  - **Hoja de registro** (shadcn `dialog`, hoja inferior en móvil): stake con Wheel Picker en móvil e input numérico en
+    escritorio, pago potencial en CLP, y Slide to Confirm. Para teclado, Enter sobre el thumb confirma. Además hay
+    "Registrar sin deslizar" (WCAG 2.5.7). El monto enviado se congela, una guarda por ref bloquea el doble envío y el
+    header se actualiza con el saldo que devuelve el servidor.
+  - **Historial** agrupado por día con Ganada/Perdida/Pendiente/Nula, resumen (ganancia neta, apostado, acierto,
+    pendientes) y la curva de ganancia acumulada (Bklit Line Chart) con trazo neutro y la línea de cero punteada.
+  - **Cada pantalla tiene sus estados:** vacío (`EmptyState`), carga (Skeleton con la forma del contenido) y error con
+    "Reintentar" (`ErrorState`, `router.refresh`), más `app/error.tsx`. "Cuota" solo designa la cuota de una apuesta; el
+    presupuesto de API-Football sigue siendo "API 62/100".
+- **Pendientes de F2:**
+  - **Escritura de `/api/quota`: se mantiene.** Escribe como mucho una vez al día, cuando hoy no está sincronizado. Es
+    idempotente, es metadata de la API y no datos de apuestas, y evitarla exigiría tocar el backend.
+  - **Etiquetas visibles del Dock: descartado.** Son 5 íconos con `aria-label`, tooltip al hover y al foco, y estado
+    activo. Las etiquetas romperían la magnificación del Dock. El critique lo marcó como detalle menor; se revisa en F6.
+  - **`themeColor` por tema: descartado.** El plan fija `#1B4532` como `theme_color` de marca en ambos temas, igual que
+    el manifest.
+  - **`beforeinstallprompt` antes de hidratar: resuelto.** Un script inline en el layout guarda el evento en
+    `window.__cwpInstall` y `InstallPrompt` lo lee al montar, con su test.
+  - **Refrescar el bankroll tras registrar: resuelto.**
+- **Playwright** (57 pasan y 1 se omite a propósito: el stake 0 no aplica en móvil, porque la rueda solo ofrece montos
+  positivos):
+  - `next dev` corre con `E2E_FIXTURES=1`, un `DATABASE_URL` que no lleva a ningún lado, una clave de API falsa y un
+    código de prueba. `reuseExistingServer: false`.
+  - En el servidor, picks, historial y la acción salen de `e2e/data.ts`, con un escenario por cookie: ok, empty,
+    error, duplicate, record-error, insufficient y registered.
+  - En el navegador, `e2e/fixtures.ts` aborta cualquier `/api/**` que no esté simulado.
+  - **Cubre:** filtros y Atrás; vacío; error con recuperación; registro con arrastre y con teclado; doble envío (1 sola
+    acción); duplicado; fallo con devolución; bankroll insuficiente; pick sin value; y la hoja sin bankroll. Timeouts de
+    60 s por test y 10 s en `expect`, porque `next dev` bajo carga paralela tardaba.
+  - `.claude/launch.json` suma `next-fixtures` (puerto 3200) para revisar la UI sin Neon.
+- **Calidad:**
+  - **`impeccable detect`:** 0 hallazgos en los archivos de F3. En las páginas, solo la `marquee` ya aceptada; el
+    `low-contrast` de la capa en el navegador fue un falso positivo por un cambio de tema concurrente.
+  - **`/impeccable critique`: 23/40.** Se corrigieron los P1 y P2:
+    - sin bankroll, la hoja avisa "no se puede calcular el 2 %" y la rueda llega hasta $5.000;
+    - los picks sin value tienen botón terciario y el aviso "Kelly sugiere no apostar";
+    - el gráfico tiene altura fija en móvil, trazo neutro y línea de cero;
+    - la isla usa el ícono de aviso cuando no está sincronizada;
+    - el bankroll caído dice "No disponible · Reintentar".
+  - **`/ponytail-audit`:** se arregló la doble devolución, se agregó el verify de acceso y se unificó el formato de hora.
+- **Pendientes para F4:**
+  - **Hoja de registro sin el contexto del pick** (P3): modelo, implícita y value; y el título en Big Shoulders sin
+    mayúsculas.
+  - **No se explica por qué un pick es el del día:** es el más probable, no el de más value. Falta ayuda inline para
+    Value y Kelly.
+  - **Ajustes menores:**
+    - el Dock tapa la primera tarjeta de "Más picks";
+    - "Pausar cinta" parece texto;
+    - en tema claro, la banda del Wheel Picker se ve poco;
+    - el vacío de Inicio no ofrece "Ver mañana";
+    - ArrowDown baja el stake en la rueda.
+  - **Tope del 2 %:** usa el `maxRiskSingle` por defecto (`shortcut:` en `components/picks/register.tsx`). Leer el
+    valor real cuando F4 muestre los ajustes del bankroll.
+  - **Sin verificar con datos reales de Neon:** leer los picks escribe la caché, y por eso quedó a la espera de
+    aprobación.

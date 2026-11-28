@@ -7,11 +7,11 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { z } from "zod";
 import { CLP, clp } from "@/components/format";
 import { type IslandTask, StatusIsland } from "@/components/kokonutui/status-island";
+import { type BankrollState, reloadBankroll, useBankroll } from "@/components/shell/bankroll-store";
 import { AnimatedThemeToggler } from "@/components/ui/animated-theme-toggler";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // Trust boundary: the API answers { success: false, error } on failure, so anything off-shape is an error.
-const Bankroll = z.object({ success: z.literal(true), settings: z.object({ totalBankroll: z.number() }) });
 const Quota = z.object({
   success: z.literal(true),
   used: z.number(),
@@ -55,7 +55,7 @@ function quotaTask(quota: Load<z.infer<typeof Quota>>, retry: () => void): Islan
   if (quota.state === "loading") return { ...base, status: "running", detail: "consultando" };
   if (quota.state === "error") return { ...base, status: "error", label: "API sin datos", action: { label: "Reintentar", onClick: retry } };
   // fromHeaders false = today was never synced; the numbers are placeholders and a retry returns the same.
-  if (!quota.data.fromHeaders) return { ...base, status: "done", label: "API sin sincronizar hoy" };
+  if (!quota.data.fromHeaders) return { ...base, status: "error", label: "API sin sincronizar hoy" }; // a warning, not a check
   // The number leads the label: on a 390 px header the detail is the part that truncates.
   const label = `API ${quota.data.remaining}/${quota.data.limit}`;
   if (quota.data.remaining <= quota.data.limit * LOW_QUOTA_SHARE) return { ...base, status: "error", label, detail: "quedan pocas consultas" };
@@ -63,7 +63,7 @@ function quotaTask(quota: Load<z.infer<typeof Quota>>, retry: () => void): Islan
 }
 
 export function SiteHeader() {
-  const [bankroll, retryBankroll] = useGet("/api/bankroll", Bankroll);
+  const bankroll = useBankroll();
   const [quota, retryQuota] = useGet("/api/quota", Quota);
 
   return (
@@ -75,7 +75,7 @@ export function SiteHeader() {
             CareWea<span className="text-muted-foreground">Predictions</span>
           </span>
         </Link>
-        <BankrollReadout bankroll={bankroll} retry={retryBankroll} />
+        <BankrollReadout bankroll={bankroll} />
         {/* Flexible fixed-height slot: the island is anchored right and opens leftward/downward over the page.
             The closed pill is capped on phones so it never covers the bankroll; the number leads, so only words truncate. */}
         <div className="relative h-10 min-w-0 flex-1">
@@ -87,21 +87,21 @@ export function SiteHeader() {
   );
 }
 
-function BankrollReadout({ bankroll, retry }: { bankroll: Load<z.infer<typeof Bankroll>>; retry: () => void }) {
+function BankrollReadout({ bankroll }: { bankroll: BankrollState }) {
   return (
     <div className="flex shrink-0 flex-col border-l pl-3 leading-none">
       <span className="text-xs text-muted-foreground">Bankroll</span>
       {bankroll.state === "loading" && <Skeleton aria-label="Cargando bankroll" className="mt-1 h-4 w-20" />}
       {bankroll.state === "error" && (
-        <button type="button" onClick={retry} aria-label="Bankroll no disponible. Reintentar" className="-my-2 py-2 text-left text-sm underline underline-offset-2">
-          Reintentar
+        <button type="button" onClick={reloadBankroll} aria-label="Bankroll no disponible. Reintentar" className="-my-2 py-2 text-left text-sm underline underline-offset-2">
+          <span className="hidden sm:inline">No disponible · </span>Reintentar
         </button>
       )}
       {bankroll.state === "ok" && (
         <>
           {/* NumberFlow's digits are separate nodes: screen readers get the formatted amount instead. */}
-          <span className="sr-only">{clp.format(bankroll.data.settings.totalBankroll)}</span>
-          <NumberFlow aria-hidden="true" value={bankroll.data.settings.totalBankroll} locales="es-CL" format={CLP} className="mt-0.5 font-mono text-sm tabular-nums" />
+          <span className="sr-only">{clp.format(bankroll.total)}</span>
+          <NumberFlow aria-hidden="true" value={bankroll.total} locales="es-CL" format={CLP} className="mt-0.5 font-mono text-sm tabular-nums" />
         </>
       )}
     </div>

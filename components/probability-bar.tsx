@@ -1,18 +1,17 @@
 "use client";
 
 import { motion } from "motion/react";
+import { odds as oddsFmt, pct, signedPct } from "@/components/format";
 import { transition } from "@/components/motion/tokens";
 import { cn } from "@/lib/utils";
-
-const pct = new Intl.NumberFormat("es-CL", { style: "percent", maximumFractionDigits: 1 });
-const signedPct = new Intl.NumberFormat("es-CL", { style: "percent", maximumFractionDigits: 1, signDisplay: "always" });
 
 /**
  * Model probability against the probability the odds imply. The value is the gap,
  * so the gap is what gets drawn: fill to the model, a tick at the market, the
  * stretch between them tinted `value` (or `risk` when the market is ahead).
+ * `compact` is the list-row version: same bar, figures in one line, no card.
  */
-export function ProbabilityBar({ model, odds, className }: { model: number; odds: number; className?: string }) {
+export function ProbabilityBar({ model, odds, compact = false, className }: { model: number; odds: number; compact?: boolean; className?: string }) {
   // The API can report no real odds (0/NaN); 1 / odds would draw an infinite bar.
   if (!(odds > 1) || !(model >= 0 && model <= 1)) return null;
   const implied = 1 / odds;
@@ -28,20 +27,33 @@ export function ProbabilityBar({ model, odds, className }: { model: number; odds
       aria-valuemax={100}
       aria-valuenow={Math.round(model * 1000) / 10}
       aria-valuetext={`Modelo ${pct.format(model)}, la cuota implica ${pct.format(implied)}, value ${signedPct.format(ev)}`}
-      className={cn("rounded-2xl border bg-card p-5", className)}
+      className={cn(!compact && "rounded-2xl border bg-card p-5", className)}
     >
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <p className="text-sm text-muted-foreground">Modelo</p>
-          <p className="font-display text-display leading-none">{pct.format(model)}</p>
+      {compact ? (
+        <div className="flex items-baseline justify-between gap-3 font-mono text-sm tabular-nums">
+          <span>
+            <span className="font-sans text-muted-foreground">Modelo </span>
+            {pct.format(model)}
+          </span>
+          <span className="text-muted-foreground">
+            <span className="font-sans">implícita </span>
+            {pct.format(implied)}
+          </span>
         </div>
-        <div className="text-right">
-          <p className="text-sm text-muted-foreground">La cuota {odds.toLocaleString("es-CL")} implica</p>
-          <p className="font-mono text-2xl tabular-nums">{pct.format(implied)}</p>
+      ) : (
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <p className="text-sm text-muted-foreground">Modelo</p>
+            <p className="font-display text-display leading-none">{pct.format(model)}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-sm text-muted-foreground">La cuota {oddsFmt.format(odds)} implica</p>
+            <p className="font-mono text-2xl tabular-nums">{pct.format(implied)}</p>
+          </div>
         </div>
-      </div>
+      )}
 
-      <div aria-hidden="true" className="relative mt-6 h-3 rounded-full bg-muted">
+      <div aria-hidden="true" className={cn("relative rounded-full bg-muted", compact ? "mt-2 h-2" : "mt-6 h-3")}>
         <motion.div
           className="absolute inset-y-0 left-0 origin-left rounded-full bg-foreground/25"
           style={{ width: `${model * 100}%` }}
@@ -56,12 +68,12 @@ export function ProbabilityBar({ model, odds, className }: { model: number; odds
           animate={{ opacity: 1 }}
           transition={{ ...transition.base, delay: 0.3 }}
         />
-        <span className="absolute -inset-y-1.5 w-0.5 -translate-x-1/2 rounded-full bg-foreground" style={{ left: `${implied * 100}%` }} />
+        <span className={cn("absolute w-0.5 -translate-x-1/2 rounded-full bg-foreground", compact ? "-inset-y-1" : "-inset-y-1.5")} style={{ left: `${implied * 100}%` }} />
       </div>
 
-      <p className={cn("mt-4 font-mono text-sm tabular-nums", ahead ? "text-value" : "text-risk")}>
-        Value {signedPct.format(ev)}
-      </p>
+      {!compact && (
+        <p className={cn("mt-4 font-mono text-sm tabular-nums", ahead ? "text-value" : "text-risk")}>Value {signedPct.format(ev)}</p>
+      )}
     </div>
   );
 }

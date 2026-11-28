@@ -36,6 +36,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="es" suppressHydrationWarning className={`${display.variable} ${sans.variable} ${mono.variable}`}>
       <body className="min-h-dvh">
+        {/* Chromium can fire beforeinstallprompt before React hydrates: keep the event for <InstallPrompt>. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `addEventListener("beforeinstallprompt",function(e){if(!localStorage.getItem("cwp-install-dismissed")){e.preventDefault();window.__cwpInstall=e}})`,
+          }}
+        />
         <Providers>
           <a href="#contenido" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-card focus:px-4 focus:py-2">
             Saltar al contenido

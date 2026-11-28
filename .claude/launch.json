@@ -6,6 +6,12 @@
       "runtimeExecutable": "npx",
       "runtimeArgs": ["next", "dev", "-p", "3000"],
       "port": 3000
+    },
+    {
+      "name": "next-fixtures",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set E2E_FIXTURES=1&& set DATABASE_URL=postgresql://offline:offline@127.0.0.1:9/offline&& set FOOTBALL_API_KEY=offline-e2e&& set APP_WRITE_PASSCODE=e2e-passcode-not-a-secret&& npx next dev -p 3200"],
+      "port": 3200
     }
   ]
 }
