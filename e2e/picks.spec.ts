@@ -240,10 +240,21 @@ test("a pick without real odds is marked, gets no CTA weight and no Kelly stake"
 });
 
 test("a slow first load says the day is being calculated", async ({ page }) => {
+  test.slow(); // the scenario holds the picks 20 s
+  // F4 left the View Transition TimeoutError "mitigated, unverified": a 20 s Suspense resolve must not raise it.
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && !m.text().includes("blockedbyclient") && errors.push(m.text()));
   await useScenario(page, "slow");
   await page.goto("/", { waitUntil: "commit" }); // "load" only fires once the stream is done
   await expect(page.getByRole("status").filter({ hasText: "Calculando el día" })).toBeVisible({ timeout: 18_000 }); // hydration + 4 s, slower under parallel load
   await expect(pickOfTheDay(page)).toBeVisible({ timeout: 40_000 });
+  // Leaving while the day is still calculating: the navigation must not wait on, or abort, a transition.
+  await page.goto("/", { waitUntil: "commit" });
+  await expect(page.getByRole("status").filter({ hasText: "Calculando el día" })).toBeVisible({ timeout: 18_000 });
+  await page.getByRole("link", { name: "Historial", exact: true }).first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Historial");
+  expect(errors.filter((e) => /TimeoutError|transition/i.test(e))).toEqual([]);
 });
 
 test("an empty day offers the next one; the ticker pause is a real button", async ({ page }) => {

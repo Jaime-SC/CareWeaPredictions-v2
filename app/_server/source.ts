@@ -108,12 +108,14 @@ const neon: DataSource = {
 };
 
 /**
- * Playwright runs `next dev` with E2E_FIXTURES=1 and picks a scenario per test with a cookie, so no
+ * Playwright runs the server with E2E_FIXTURES=1 and picks a scenario per test with a cookie, so no
  * test reaches Neon or API-Football. Server-side reads can't be intercepted from the browser.
- * Never active in a production build.
+ * Never active in a deployable build: production only allows it in the local E2E_BUILD (inlined by
+ * next.config.ts, built into .next-e2e), and never on Vercel.
  */
 export async function dataSource(): Promise<DataSource> {
-  if (process.env.E2E_FIXTURES === "1" && process.env.NODE_ENV !== "production") {
+  const fixturesBuild = process.env.NODE_ENV !== "production" || process.env.E2E_BUILD === "1";
+  if (fixturesBuild && process.env.E2E_FIXTURES === "1" && !process.env.VERCEL) {
     const { fixtureSource } = await import("@/e2e/data");
     return fixtureSource((await cookies()).get("e2e-scenario")?.value);
   }

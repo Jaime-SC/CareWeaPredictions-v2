@@ -83,3 +83,7 @@ __pycache__/
 # impeccable: only the design sidecar is shared; live server, hook cache and critique snapshots are local
 .impeccable/*
 !.impeccable/design.json
+
+# local fixture build (next.config.ts E2E_BUILD) and Lighthouse output
+/.next-e2e/
+/lighthouse/

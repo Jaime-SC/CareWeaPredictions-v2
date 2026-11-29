@@ -54,14 +54,14 @@ test("header shows bankroll in CLP and the quota island", async ({ page }) => {
   await page.goto("/");
   const header = page.getByRole("banner");
   await expect(header).toContainText("Bankroll$512.350");
-  await expect(header.getByRole("button", { name: "API 62/100, consultas libres hoy" })).toBeVisible();
+  await expect(header.getByRole("button", { name: /^API 62\/100 · consultas libres hoy\W+1 aviso, ver todos$/ })).toBeVisible();
 });
 
 test("header warns on low quota", async ({ page }) => {
   await page.unrouteAll();
   await mockShellApis(page, { quota: { success: true, date: "2026-11-28", used: 92, limit: 100, remaining: 8, fromHeaders: true } });
   await page.goto("/");
-  await expect(page.getByRole("banner").getByRole("button", { name: /^API 8\/100, quedan pocas consultas/ })).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("button", { name: /^API 8\/100 · quedan pocas consultas/ })).toBeVisible();
 });
 
 test("header says the quota is unsynced instead of showing placeholder numbers", async ({ page }) => {
