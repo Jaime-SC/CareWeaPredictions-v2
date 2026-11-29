@@ -26,6 +26,7 @@ import {
   phase2MarketProbs,
 } from "./phase2-markets";
 import { getJugaBetLabel } from "./jugabet-labels";
+import { calibratedProbability, marketFamily } from "./probability-calibration";
 import {
   applyTeamProfileCalibration,
   clampHistoricalBoost,
@@ -734,11 +735,13 @@ export function predictMatchMarkets(
       MODEL_PROB_CEILING,
       poissonBase * (1 + HISTORICAL_REL_BOOST_CAP)
     );
-    const modelProbability = Math.min(
+    const rawProbability = Math.min(
       MODEL_PROB_CEILING,
       histCap,
       Math.max(0, scaled)
     );
+    // Settled history: the raw score is ~+27 pp optimistic; value/Kelly need a real probability.
+    const modelProbability = calibratedProbability(rawProbability, market);
     const odds = usedFairOdds
       ? fairDecimalOdds(modelProbability, 1)
       : oddsForMarket(resolved.odds, market);
@@ -772,6 +775,7 @@ export function predictMatchMarkets(
       ),
       odds,
       modelProbability,
+      rawProbability,
       impliedProbability: implied,
       edge,
       valueMarginPercent: Number(valuePct.toFixed(2)),
@@ -785,6 +789,8 @@ export function predictMatchMarkets(
           ),
       isSafePick:
         !mktCfg.disabled &&
+        // Heuristic markets (corners, cards, team +1,5) stay out until 30+ settled validate them.
+        !marketFamily(market).heuristic &&
         !blockedByDerby &&
         !sanity.fail &&
         odds >= MIN_SELECTION_ODDS &&
@@ -795,7 +801,7 @@ export function predictMatchMarkets(
             MIN_VALUE_MARGIN * 100,
             timesfmFormScore
           )) &&
-        modelProbability >= effectiveMin &&
+        rawProbability >= effectiveMin &&
         odds >= minOdds &&
         odds <= maxOdds,
       expectedGoals: xg,

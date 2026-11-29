@@ -70,7 +70,7 @@ async function Picks({ filters }: { filters: Filters }) {
       <EmptyState
         className="mt-8"
         empty="Sin picks seguros"
-        note={filtered ? "Ningún partido con estos filtros llega a la probabilidad mínima." : "Ningún partido de este día llega a la probabilidad mínima. El bankroll se queda quieto."}
+        note={filtered ? "Ningún partido con estos filtros tiene un pick seguro con ventaja sobre la cuota." : "Ningún partido de este día tiene un pick seguro con ventaja sobre la cuota. El bankroll se queda quieto."}
       >
         {filtered ? (
           <Link href={filters.fecha === dates[0].value ? "/" : `/?fecha=${filters.fecha}`} className={buttonVariants({ variant: "outline", className: "mt-5 h-11 px-5" })}>

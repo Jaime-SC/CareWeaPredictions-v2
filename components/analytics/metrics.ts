@@ -4,6 +4,7 @@
  */
 import type { HistoryBet } from "@/lib/history-tracker";
 import { READINESS_THRESHOLDS } from "@/lib/pro-metrics";
+import { marketFamily, type MarketFamily } from "@/lib/probability-calibration";
 
 /** Below this many settled bets a yield is mostly noise (the backend's p-value needs n ≥ 30 too). */
 export const MIN_SAMPLE = 30;
@@ -39,23 +40,7 @@ export function pnlPoints(tickets: HistoryBet[]) {
   return [...byDay].map(([date, delta]) => ({ date, pnl: (running += delta) }));
 }
 
-export type MarketFamily = { key: string; label: string; heuristic: boolean };
-
-/** Corners, cards and team +1,5 come from lib/secondary-markets.ts: a heuristic, not the Poisson model. */
-export function marketFamily(market: string): MarketFamily {
-  const m = market.toLowerCase();
-  if (m.startsWith("corners_")) return { key: "corners", label: "Córners", heuristic: true };
-  if (m.startsWith("cards_")) return { key: "cards", label: "Tarjetas", heuristic: true };
-  if (m === "home_over_1_5" || m === "away_over_1_5") return { key: "team_goals", label: "Goles de un equipo +1,5", heuristic: true };
-  if (m === "home" || m === "draw" || m === "away") return { key: "1x2", label: "1X2", heuristic: false };
-  if (m === "1x" || m === "x2" || m === "12") return { key: "double", label: "Doble oportunidad", heuristic: false };
-  if (m.startsWith("dnb_")) return { key: "dnb", label: "Empate no apuesta", heuristic: false };
-  if (m.startsWith("btts")) return { key: "btts", label: "Ambos marcan", heuristic: false };
-  if (m === "home_scores" || m === "away_scores") return { key: "scores", label: "Marca un equipo", heuristic: false };
-  if (m.startsWith("ht_")) return { key: "ht_goals", label: "Goles 1.er tiempo", heuristic: false }; // Poisson on the half-time total (lib/phase2-markets.ts)
-  if (m.startsWith("over_") || m.startsWith("under_")) return { key: "goals", label: "Goles (más/menos)", heuristic: false };
-  return { key: m, label: market, heuristic: false };
-}
+export { marketFamily, type MarketFamily } from "@/lib/probability-calibration";
 
 export type MarketRow = MarketFamily & { n: number; won: number; hitRate: number; implied: number; yield: number | null };
 

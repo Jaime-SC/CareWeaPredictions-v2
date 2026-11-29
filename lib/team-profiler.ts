@@ -1311,8 +1311,10 @@ export async function updateTeamProfilesFromSettledMatches(): Promise<{
   );
 
   const { byFixture, byName } = await loadTeamIdMaps();
+  // MatchFixture.leagueId is "unknown" in Neon (all 471 finished rows, 2026-11-29): the default
+  // origin-league filter dropped every row and left profiles at 0–2 matches. Same as snapshots.
   const { eventsByTeam, originLeagueByTeam, matchesUsed } =
-    buildTeamEventsFromFixtures(rows, { byFixture, byName });
+    buildTeamEventsFromFixtures(rows, { byFixture, byName, leagueFilter: false });
 
   let teamsUpserted = 0;
   const teamIds = [...eventsByTeam.keys()];

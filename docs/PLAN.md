@@ -205,12 +205,20 @@ al cliente. Backend (`app/api/**`, `lib/**`, `prisma/**`) sin cambios.
 - [x] Pendientes de F3: cerrados o descartados con su porqué (ver Bitácora)
 - [x] Estados (vacío, carga, error, muestra insuficiente), gráficos accesibles y Playwright en ambos dispositivos
 
-### F5 — Datos frescos y calidad del modelo
-- [ ] Workflow programado para `timesfm_forecast.py` (último dato en Neon: 2026-10-01)
-- [ ] Workflow programado para `ingest_referees.py` (último dato en Neon: 2026-09-03)
-- [ ] Análisis de acierto/calibración por mercado con el historial liquidado
-- [ ] Validar o castigar mercados secundarios (córners/tarjetas, hoy heurísticos)
-- [ ] Ajustar auto-tuning según el análisis; documentar resultados aquí
+### F5 — Datos frescos y calidad del modelo ✅
+
+**Rama apilada** `f5-model-quality` sobre `f4-analytics` (PR de F1 a F4 abiertas). **Primera fase que escribe
+datos de modelo en Neon:** cada escritura requiere un sí de Jaime en el chat, con respaldo JSON fuera del repo.
+Los workflows nuevos quedan con `workflow_dispatch`; el `schedule` va comentado hasta F7.
+**Corrección del plan (paso 0):** los crons del v1 **no** están escribiendo a diario. Ver el diagnóstico en la Bitácora.
+
+- [x] Diagnóstico de solo lectura (crons del v1, freshness, causa de los perfiles) en la Bitácora
+- [x] Workflow `timesfm-forecast.yml` (manual hasta F7; último dato en Neon: 2026-10-01)
+- [x] Workflow `ingest-referees.yml` (manual hasta F7; último dato en Neon: 2026-09-03)
+- [x] Análisis de acierto/calibración por mercado con el historial liquidado
+- [x] Validar o castigar mercados secundarios (córners/tarjetas, hoy heurísticos)
+- [x] Corregir el optimismo en código, medido out-of-sample; documentar resultados aquí
+- [x] Perfiles de equipo: arreglo en `team-profiler` y reconstrucción (con aprobación)
 
 ### F6 — Calidad y limpieza
 - [ ] Suite Playwright completa (smoke + flujos) en CI
@@ -570,3 +578,151 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   - **CLV:** 7,1 % con 85 comparaciones. Revisar si se toma la cuota tarde o si el snapshot de cierre está bien.
   - **Cron de precalentamiento:** propuesta arriba, se activa en F7.
 
+### 2026-11-29 — F5 en curso: diagnóstico (paso 0, solo lectura)
+- **Rama:** `f5-model-quality` sale de `f4-analytics` (PR de F1 a F4 abiertas: rama apilada).
+- **Lectura de Neon:** solo `SELECT`, con un script que rechaza cualquier otra cosa; vive en el scratchpad, fuera del repo.
+- **Los crons del v1 no escriben a diario (contradice la premisa de F5).**
+  - `ModelWeightsConfig.updatedAt` = **2026-11-08 17:14 UTC**. `saveModelWeights` hace upsert en cada corrida de
+    `/api/cron/calibrate`, así que la calibración no corre desde esa fecha. La hora tampoco calza con las 05:15
+    del cron, sino con una corrida manual. El `calibratedAt` del JSON va 3 h por detrás del `updatedAt`
+    (hora de Chile escrita como UTC).
+  - `TeamProfileSnapshot` tiene su último `asOfDate` el **2026-10-01**, escrito ese día a las 16:56 UTC. Las fechas van
+    cada 2 días (09-23, 09-25…): es el backfill de `scripts/materialize-snapshot-window.ts`, no el cron de las 04:30.
+  - El último `MatchFixture` FT es del 2026-10-31 y el último ticket del 2026-11-08: **no hay datos liquidados nuevos
+    desde entonces**. Lo más probable es que el v1 en Vercel no tenga los crons activos (en el plan Hobby, el
+    `0 */2 * * *` de settle no se admite). Sin acceso a Vercel no se puede confirmar: hay que revisarlo en F7.
+- **Qué ajusta `runOperationalCalibration`:**
+  1. Factores Brier por liga, mercado y equipo (`learning-engine`).
+  2. El tuner por ROI (`probabilityScale`, `minOdds`, `minProbabilityBoost` por liga; `weight`, `minProbability` y
+     `disabled` por mercado).
+  3. Todo eso se guarda en `ModelWeightsConfig`, más `brierCalibrationFactor` en `TeamProfile`.
+- **Por qué no corrige el +20,5 pp, aunque corriera:**
+  - **Brier mide la calibración por un camino ciego a este sesgo.** Con p ≈ 0,92 y acierto 0,71, el Brier medio es
+    **0,2453**, justo bajo el umbral de "sobreconfiado" (`BRIER_OVERCONFIDENT = 0,25`). Más de 1,5 (p 0,937, acierto
+    0,767, +17 pp) tiene BS 0,2036. Como queda bajo 0,20 o cerca, la regla lo empuja **hacia 1**, no hacia abajo.
+  - Cuando sí dispara, recorta un 3–8 % con EMA 0,2 (≈ 1 % por corrida), con tope en 0,85. Ese tope no alcanza para
+    llevar 0,92 a 0,71.
+  - El factor Brier de los 15 mercados en Neon está en 1 salvo tres (0,94, 1,012 y 1,036): en la práctica, sin corrección.
+  - El tuner por ROI escala por liga (0,88–1,0), pero la probabilidad sigue topada por `MODEL_PROB_CEILING` y el pick se
+    elige como el más probable de muchos: escalar no corrige el **sesgo de selección** de quedarse con los extremos.
+- **Perfiles de equipo en 0–2 partidos (374 filas: 279 con 0, 77 con 1, 18 con 2):**
+  - **Causa:** las **471** filas terminadas de `MatchFixture` tienen `leagueId = "unknown"`.
+    `updateTeamProfilesFromSettledMatches` (la que usan `POST /api/teams/profiles` y la liquidación) llama a
+    `buildTeamEventsFromFixtures` sin `leagueFilter: false`, y el filtro de liga de origen descarta **todas** las filas.
+    `materializeMatchdaySnapshots` sí pasa `leagueFilter: false`, con un comentario que avisa de esto. Por eso los
+    snapshots llegan a 8 partidos y los perfiles no.
+  - Los 1–2 actuales vienen de escrituras antiguas o de los parches de flags (`patchTeamProfileFlags`,
+    `bulkUpdateAdvancedMetrics`), que crean filas con 0. Reconstruir con el código actual no arregla nada: el arreglo
+    va primero en `lib/team-profiler.ts`.
+  - **Escritura reciente:** 114 perfiles con `updatedAt` 2026-11-29 01:xx UTC, durante la sesión de F4 (el incidente
+    de `preview_start` que renderizó Inicio). Fueron flags automáticas, no estadísticas.
+- **Freshness** (`SELECT max(...)`):
+
+  | Tabla | Último dato | Filas |
+  |---|---|---|
+  | `TeamTimesfmForecast` | `asOfDate` 2026-10-01 (escrito 2026-10-01 16:58 UTC) | 313 |
+  | `RefereeProfile` / `RefereeLeagueStat` / `CompetitionCardBaseline` | 2026-09-03 16:28 UTC | 56 / 20 / 1 |
+  | `TeamProfileSnapshot` | `asOfDate` 2026-10-01 | 5.349 |
+  | `ModelWeightsConfig` | 2026-11-08 17:14 UTC | 1 |
+
+- **Historial para el análisis:** `Prediction` (por selección) tiene 732 liquidadas (520 ganadas, 212 perdidas, 7 nulas)
+  entre 2026-08-12 y 2026-10-31. 416 tienen `closingOdds`. p media 0,915, acierto 0,710.
+
+### 2026-11-29 — F5 cerrada
+- **Rama apilada:** `f5-model-quality` sobre `f4-analytics`. Diagnóstico de solo lectura en la entrada anterior.
+- **Workflows (solo `workflow_dispatch`, `schedule` comentado hasta F7, `dry_run: true` por defecto):**
+  - `timesfm-forecast.yml` usa **`--direct-db`** con el secret `DATABASE_URL`. El script ya lo necesita para leer las
+    series de `TeamProfileSnapshot`, y `BASE_URL` apunta al v1 hasta el corte. Sin `BASE_URL` en el job, si falla la
+    escritura directa, el respaldo cae a localhost y falla visiblemente en vez de postear al v1.
+  - `ingest-referees.yml`: liga, temporadas y presupuesto como entradas (por defecto: Premier 2024 y 40 consultas).
+- **Bugs arreglados en código:**
+  - **TimesFM escribía 0,0 en córners y tarjetas** cuando la serie estaba vacía, en las 313 filas del 2026-10-01.
+    `secondary-markets` lo tomaba como dato: el índice de intensidad de tarjetas quedaba en 0 y la λ de tarjetas se
+    anulaba (sesgo a "menos de"). El script deja NULL y `rowToSnapshot` lee ≤ 0 como faltante
+    (`verify-timesfm-engine`, caso 6).
+  - **`ingest_referees.py` no protegía la cuota compartida:** iba a 4 consultas/s y no contaba las de `fixtures`.
+    Ahora pausa 6,5 s entre consultas (10/min) y `--max-calls` es un presupuesto total, 40 por defecto.
+  - **Perfiles de equipo:** `updateTeamProfilesFromSettledMatches` pasa `leagueFilter: false`, igual que los snapshots.
+    Con el código anterior, la reconstrucción usaba 0 equipos.
+- **Calibración por mercado** (`npx tsx scripts/analyze-calibration.ts`, solo lectura, fuera de `npm run verify`).
+  Selecciones liquidadas de `Prediction`: 730 con cuota real y 2 con `POISSON_FAIR_ODDS`. Sesgo = p media − acierto.
+
+  | Grupo (cuota real, toda la muestra) | n | p modelo | implícita | acierto (IC 95 %) | sesgo pp | Brier | log-loss |
+  |---|---|---|---|---|---|---|---|
+  | Total | 730 | 91,5 | 73,4 | 71,1 (67,7–74,3) | +20,4 | 0,245 | 0,814 |
+  | Goles más/menos | 400 | 92,1 | 75,0 | 75,3 (70,8–79,2) | +16,9 | 0,214 | 0,748 |
+  | Doble oportunidad | 158 | 92,2 | 74,8 | 65,8 (58,1–72,8) | +26,4 | 0,289 | 0,951 |
+  | Goles 1.er tiempo | 82 | 90,0 | 71,2 | 72,0 (61,4–80,5) | +18,0 | 0,240 | 0,765 |
+  | Ambos marcan | 29 | 89,2 | 65,4 | 55,2 (37,5–71,6) | +34,0 | 0,366 | 1,092 |
+  | 1X2 | 25 | 89,4 | 65,6 | 64,0 (44,5–79,8) | +25,4 | 0,275 | 0,792 |
+  | Goles de un equipo +1,5 (heur.) | 25 | 89,6 | 64,9 | 64,0 (44,5–79,8) | +25,6 | 0,298 | 0,900 |
+  | Córners (heur.) | 4 | 82,6 | 57,2 | 25,0 (4,6–69,9) | +57,6 | 0,519 | 1,365 |
+
+  - **Reliability:** no es monótona. El tramo 93–96 % acierta 91,8 % (n 49), pero ≥ 96 % acierta 78,3 % (n 157) y
+    90–93 % acierta 66,7 % (n 276). Una Platt de dos parámetros no converge o da pendiente ≈ 0,4: dentro del tramo
+    elegido, la p cruda casi no ordena.
+  - **Régimen:** desde la semana del 2026-09-07 rige `MODEL_PROB_CEILING = 0,92`. Las picks pasan a cuotas más altas
+    (implícita de 0,80 a 0,66), así que la calibración se ajusta solo con ese régimen (`--from=2026-09-07`, n 257,
+    sesgo +26,9 pp).
+  - **CLV (7,1 %): el cierre está mal medido, no se toma tarde la cuota.** De 416 cierres, el 94,7 % es igual a la
+    cuota tomada. La captura ocurre unos 14 min después del pick y unas 6 h antes del kickoff (medianas). Solo 134
+    caen en la ventana [−3 h, +30 min] del kickoff. `snapshotClosingOdds` solo corre cuando alguien pide predicciones,
+    y las cuotas salen de caché. Además, `computeClvRate` cuenta los empates como fallos.
+- **Corrección elegida: temperatura por familia** (`lib/probability-calibration.ts`): p = σ(b·logit p_cruda), con b por
+  familia encogido hacia el global (pseudo-conteo 30). Es continua, trata igual p y 1 − p, y no necesita pesos en Neon.
+  El offset en logit, igual de simple, extrapolaba mal: un empate de 9 % bajaba a 2 %.
+  - **Backtest out-of-sample** (régimen actual; entrenar antes del corte y medir después), log-loss · sesgo en pp:
+
+    | Corte (train/test) | Sin corrección | Implícita | Offset global | Temperatura global | **Temperatura por familia** |
+    |---|---|---|---|---|---|
+    | 09-14 (98/159) | 0,823 · +22,3 | 0,618 · −1,2 | 0,658 · −11,0 | 0,658 · −12,2 | **0,648 · −11,1** |
+    | 09-21 (196/61) | 0,927 · +26,8 | 0,648 · +3,6 | 0,660 · +1,2 | 0,654 · −0,4 | **0,642 · −0,6** |
+    | 10-01 (202/55) | 1,015 · +31,0 | 0,671 · +7,8 | 0,677 · +7,0 | 0,675 · +4,8 | **0,659 · +4,6** |
+
+  - **Constantes** (toda la muestra del régimen): global 0,244; goles 0,309; 1.er tiempo 0,356; 1X2 0,262;
+    equipo +1,5 0,250; córners 0,221; ambos marcan 0,136; doble oportunidad 0,113. Una p cruda de 0,92 en goles pasa
+    a ≈ 0,68.
+  - **Cómo se aplica:** `modelProbability` es la calibrada, y la usan value, edge, Kelly y la UI. `rawProbability`
+    queda para los pisos de `minProbability` (0,80–0,92). Lo fijan `verify-calibration` (nuevo, en `npm run verify`),
+    `verify-parlay-ranking` y `verify-monopoly-engine` (combinada fun: de 10 a 15 patas, todas con value).
+  - **Decisión de Jaime: filtro honesto.** Una pick segura necesita +3 % de value sobre la p calibrada, así que
+    **Inicio quedará vacío casi todos los días.** Con temperatura, las que sobreviven en test son 6–7 por corte y
+    también pierden: **no hay ventaja demostrada en ningún subconjunto.** El vacío de Inicio ahora dice "sin ventaja
+    sobre la cuota".
+- **Decisión por mercado:**
+  - **Doble oportunidad:** sale de las picks seguras por los datos. Pierde −9 pp contra la implícita (IC 58–73 % frente
+    a 74,8 %) y su b de 0,113 deja 0,92 en 0,57, que nunca supera el value con cuotas bajo ~1,8.
+  - **Córners, tarjetas y goles de un equipo +1,5 (heurísticos):** fuera de las picks seguras
+    (`!marketFamily(market).heuristic` en `isSafePick`) hasta tener 30 o más liquidados. Siguen calculándose.
+  - **Goles, 1.er tiempo y 1X2:** siguen, con el filtro honesto.
+- **Escrituras en Neon** (todas aprobadas por Jaime en el chat el 2026-11-29; respaldo de 7 tablas en JSON en
+  `D:\Proyectos\careweapredictions-backups\2026-11-29-f5\`):
+
+  | Qué | Cuándo (UTC) | Filas | Cómo revertir |
+  |---|---|---|---|
+  | `timesfm_forecast.py --direct-db` (local) | 2026-11-29 03:42 | +313 en `TeamTimesfmForecast` con `asOfDate` 2026-11-29, córners y tarjetas NULL | `DELETE FROM "TeamTimesfmForecast" WHERE "asOfDate" = '2026-11-29'` |
+  | Reconstrucción de `TeamProfile` con el código de la v2 (script local) | 2026-11-29 03:43 | 316 actualizadas (432 partidos), de 0–2 a 1–8 partidos; 58 siguen en 0; 25 pasan la compuerta de 4 por localía | Restaurar los agregados desde `TeamProfile.json` |
+
+  - **Sin escribir:** `ModelWeightsConfig`, las tablas de árbitros, migraciones, `/api/auto-tune` y los crons.
+  - **API-Football:** 6 consultas del dry-run de árbitros (Premier 2024), aprobadas.
+- **Pendientes para F6/F7:**
+  - **Crons del v1 en el corte:**
+    - `/api/cron/calibrate` sale del v1 y no se reemplaza tal cual: el Brier de los factores no ve este sesgo y la
+      calibración vive en código.
+    - `/api/cron/profile-snapshots` se reemplaza por el de la v2 (alimenta TimesFM y los perfiles).
+    - `/api/cron/settle` se apaga en el v1 antes de activar el de la v2.
+    - Confirmar en Vercel por qué no corren desde 2026-11-08 (el `0 */2` de settle no se admite en Hobby).
+  - **Árbitros:** el run real reemplaza los agregados de cada árbitro con la muestra de esa corrida. Antes de un run
+    real, agregar desde `RefereeMatchRecord`. El plan gratis (100/día) solo da temporadas viejas: confirmar el plan.
+  - **Perfiles cortos:** `MatchFixture` solo guarda partidos con pick. Para tener 10 partidos por equipo hay que ingerir
+    el calendario completo (consultas de API-Football).
+  - **CLV:** capturar el cierre con un cron cerca del kickoff y sin caché (F7, gasta cuota). Excluir los empates del
+    conteo.
+  - **Dos escalas en `Prediction.modelProbability`:** cruda antes de F5 y calibrada después. Recalibrar siempre con
+    `--from=<fecha del corte>` y multiplicar el b residual. A futuro, una columna `rawProbability` (migración, pedir
+    aprobación).
+  - **Picks con `POISSON_FAIR_ODDS`:** no pasan por el value (decisión de F3). Con el filtro honesto pueden ser las
+    únicas que aparezcan. Lo decide Jaime.
+- **Cierre:** `tsc` y `lint` limpios (0 errores; los 17 warnings son previos), `npm run build` bien,
+  `npm run verify` 41/41 y Playwright 85 pasan (1 omitido a propósito). `/ponytail-audit`: 5 hallazgos, todos en
+  pendientes arriba. `graphify update .` hecho.

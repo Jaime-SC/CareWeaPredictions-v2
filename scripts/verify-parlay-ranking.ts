@@ -65,22 +65,29 @@ function mockMatch(id: number): Match {
 }
 
 const matches = Array.from({ length: 8 }, (_, i) => mockMatch(i + 1));
-const legs = collectSafePicks(
-  matches,
-  {
-    minOdds: 1.1,
-    maxOdds: 1.45,
-    minProbability: 0.8,
-    strategyMode: "daily-safe",
-    targetLegCount: 8,
-  },
-  "probability"
+const config = (maxOdds: number) => ({
+  minOdds: 1.1,
+  maxOdds,
+  minProbability: 0.8,
+  strategyMode: "daily-safe" as const,
+  targetLegCount: 8,
+});
+
+// F5: calibrated p (lib/probability-calibration) ≈ the market at low odds, so nothing at ≤ 1.45 clears +3 % value.
+assert(
+  collectSafePicks(matches, config(1.45), "probability").length === 0,
+  "no low-odds leg clears value once calibrated"
 );
 
+const legs = collectSafePicks(matches, config(2.0), "probability");
 assert(legs.length >= 1, "at least one leg");
 assert(
-  legs.every((l) => l.modelProbability >= 0.8),
-  "all legs ≥80%"
+  legs.every((l) => l.modelProbability * l.odds >= 1.03),
+  "every leg clears +3 % value on the calibrated probability"
+);
+assert(
+  legs.every((l) => l.modelProbability < 0.8),
+  "legs show the calibrated probability, not the raw ≥80 % score"
 );
 
 // Natural repetition allowed: no DC ≤40% assert

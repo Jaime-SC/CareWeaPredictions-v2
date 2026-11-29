@@ -1,0 +1,54 @@
+name: TimesFM team forecasts
+
+on:
+  # Manual only until the F7 cutover (same Neon DB as v1). Re-enable after the cutover:
+  # schedule:
+  #   - cron: "0 6 * * *" # after v1's profile-snapshots (04:30): forecasts read TeamProfileSnapshot
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only print the forecasts (no Neon write)"
+        type: boolean
+        default: true
+      as_of:
+        description: "Exclusive cutoff YYYY-MM-DD (empty = today UTC)"
+        type: string
+        default: ""
+
+concurrency:
+  group: timesfm-forecast
+  cancel-in-progress: false
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: scripts/python/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r scripts/python/requirements.txt
+
+      # --direct-db: the script already needs DATABASE_URL to read the snapshot series, and the
+      # API route (BASE_URL) is v1's deployment until F7. No BASE_URL here, so a failed direct
+      # write falls back to localhost and fails loudly instead of posting to v1.
+      - name: Forecast and upsert
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          TIMESFM_MOCK: "1"
+          AS_OF: ${{ inputs.as_of }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=(--direct-db)
+          if [ -n "$AS_OF" ]; then args+=(--as-of "$AS_OF"); fi
+          if [ "$DRY_RUN" != "false" ]; then args+=(--dry-run); fi
+          python scripts/python/timesfm_forecast.py "${args[@]}"
