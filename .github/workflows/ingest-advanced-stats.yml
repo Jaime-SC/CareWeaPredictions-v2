@@ -1,10 +1,9 @@
 name: Ingest advanced team stats
 
 on:
-  # Manual only until the F7 cutover: v1 still runs this daily against the same Neon DB.
-  # Re-enable after disabling it in v1:
-  # schedule:
-  #   - cron: "0 4 * * *"
+  # F7: v1's copy is disabled; BASE_URL is the v2.
+  schedule:
+    - cron: "0 4 * * *"
   workflow_dispatch:
 
 concurrency:
