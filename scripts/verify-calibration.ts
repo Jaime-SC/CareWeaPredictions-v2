@@ -83,4 +83,13 @@ assert(!teamGoals.isSafePick, "…but a heuristic market is not a safe pick");
 assert(home?.isSafePick, "a Poisson market with the same conditions is");
 assert(home.rawProbability > home.modelProbability, "rawProbability keeps the uncalibrated score");
 
+// ─── 6. No bookmaker line (POISSON_FAIR_ODDS) → never a safe pick ───────────
+const bare = predictMatchMarkets({ ...match, id: "live-9002", odds: Object.fromEntries(Object.keys(match.odds).map((k) => [k, 0])) as unknown as Match["odds"] }, {
+  minSafeProbability: 0.6,
+  minSafeOdds: 1.01,
+  maxSafeOdds: 3,
+});
+assert(bare.contextFlags.includes("POISSON_FAIR_ODDS"), "bare match priced with fair odds");
+assert(bare.markets.every((m) => !m.isSafePick), "fair-odds markets are never safe picks");
+
 console.log("OK verify-calibration");

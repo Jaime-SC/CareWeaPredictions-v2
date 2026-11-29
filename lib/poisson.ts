@@ -794,13 +794,13 @@ export function predictMatchMarkets(
         !blockedByDerby &&
         !sanity.fail &&
         odds >= MIN_SELECTION_ODDS &&
-        (usedFairOdds ||
-          isValueBet(
-            modelProbability,
-            odds,
-            MIN_VALUE_MARGIN * 100,
-            timesfmFormScore
-          )) &&
+        // No exemption for POISSON_FAIR_ODDS (F5): fair odds = 1/p give 0 % value, so they never pass.
+        isValueBet(
+          modelProbability,
+          odds,
+          MIN_VALUE_MARGIN * 100,
+          timesfmFormScore
+        ) &&
         rawProbability >= effectiveMin &&
         odds >= minOdds &&
         odds <= maxOdds,

@@ -695,6 +695,10 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   - **Córners, tarjetas y goles de un equipo +1,5 (heurísticos):** fuera de las picks seguras
     (`!marketFamily(market).heuristic` en `isSafePick`) hasta tener 30 o más liquidados. Siguen calculándose.
   - **Goles, 1.er tiempo y 1X2:** siguen, con el filtro honesto.
+  - **Picks sin cuota real (`POISSON_FAIR_ODDS`): fuera de las picks seguras** (decisión de Jaime, 2026-11-29, tras
+    `/ponytail-audit`). Antes se saltaban el value (F3): con el filtro honesto habrían sido las únicas en Inicio, y su
+    ventaja no se puede medir. Se quitó la excepción: una cuota justa es 1/p, da 0 % de value y nunca pasa. Lo fija
+    `verify-calibration` (caso 6). Siguen calculándose en la lista de mercados.
 - **Escrituras en Neon** (todas aprobadas por Jaime en el chat el 2026-11-29; respaldo de 7 tablas en JSON en
   `D:\Proyectos\careweapredictions-backups\2026-11-29-f5\`):
 
@@ -721,8 +725,6 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   - **Dos escalas en `Prediction.modelProbability`:** cruda antes de F5 y calibrada después. Recalibrar siempre con
     `--from=<fecha del corte>` y multiplicar el b residual. A futuro, una columna `rawProbability` (migración, pedir
     aprobación).
-  - **Picks con `POISSON_FAIR_ODDS`:** no pasan por el value (decisión de F3). Con el filtro honesto pueden ser las
-    únicas que aparezcan. Lo decide Jaime.
 - **Cierre:** `tsc` y `lint` limpios (0 errores; los 17 warnings son previos), `npm run build` bien,
-  `npm run verify` 41/41 y Playwright 85 pasan (1 omitido a propósito). `/ponytail-audit`: 5 hallazgos, todos en
+  `npm run verify` 41/41 y Playwright 85 pasan (1 omitido a propósito). `/ponytail-audit`: 5 hallazgos; el 1 (picks con cuota estimada) quedó resuelto y el resto está en
   pendientes arriba. `graphify update .` hecho.
