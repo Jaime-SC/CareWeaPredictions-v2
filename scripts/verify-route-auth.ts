@@ -45,6 +45,8 @@ async function main() {
     ["POST /api/parlay", (await import("../app/api/parlay/route")).POST, {}],
     ["GET /api/matches", (await import("../app/api/matches/route")).GET],
     ["POST /api/results", (await import("../app/api/results/route")).POST, { fixtureIds: [1] }],
+    ["GET /api/cron/closing-odds", (await import("../app/api/cron/closing-odds/route")).GET],
+    ["GET /api/cron/warm-predict", (await import("../app/api/cron/warm-predict/route")).GET],
   ];
   for (const [name, handler, body] of guarded) {
     const method = name.split(" ")[0];

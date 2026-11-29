@@ -1194,7 +1194,8 @@ async function readCachedFixtureOddsMeta(
 async function fetchOddsForFixtureLive(
   fixtureId: number,
   apiKey: string,
-  ttlMinutes: number | null
+  ttlMinutes: number | null,
+  forceRefresh = false
 ): Promise<MatchOdds | null> {
   let best: MatchOdds | null = null;
   let totalPages = 1;
@@ -1208,6 +1209,7 @@ async function fetchOddsForFixtureLive(
     let json = await apiGet<ApiOddsFixture[]>(qs, apiKey, {
       ttlMinutes,
       cacheKey: oddsCacheKey(fixtureId, page),
+      forceRefresh,
     });
     if (!json) return null;
 
@@ -1268,6 +1270,28 @@ async function fetchOddsForFixture(
     );
     return null;
   }
+}
+
+/**
+ * F7 closing line: live odds (no cache read) for fixtures about to kick off, written as closingOdds.
+ * One /odds call per page per fixture; failures skip that fixture.
+ */
+export async function captureClosingOdds(
+  fixtureIds: number[]
+): Promise<{ fixtures: number; withOdds: number; updated: number }> {
+  const apiKey = resolveApiKey();
+  const map = new Map<number, MatchOdds>();
+  for (const id of new Set(fixtureIds)) {
+    try {
+      const odds = await fetchOddsForFixtureLive(id, apiKey, ttlMinutesForOdds(new Date().toISOString()), true);
+      if (odds) map.set(id, odds);
+    } catch (err) {
+      if (err instanceof FootballApiError && err.code === "AUTH") throw err;
+      console.warn(`[api-football] closing odds fixture=${id}:`, err);
+    }
+  }
+  const updated = await snapshotClosingOdds(map);
+  return { fixtures: new Set(fixtureIds).size, withOdds: map.size, updated };
 }
 
 /**
