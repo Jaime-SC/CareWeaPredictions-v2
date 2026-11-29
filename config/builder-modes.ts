@@ -62,10 +62,5 @@ export const BUILDER_MODES: Record<BuilderModeId, BuilderModeDefinition> = {
   },
 };
 
-export const MODE_MONOPOLY = BUILDER_MODES.MONOPOLY_ASYMMETRY.id;
-
-export const WEEKLY_CARTELERA_LABEL =
-  "Cartelera Semanal Completa (Lunes a Domingo)";
-
 export const INSUFFICIENT_MATCHES_MESSAGE =
   "Se encontraron menos de 2 partidos con criterios de alta certeza para esta semana.";

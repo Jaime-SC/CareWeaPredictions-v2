@@ -107,24 +107,3 @@ export async function resolveDomesticLeagueByTeamId(): Promise<
 
   return byTeam;
 }
-
-/** Resolve one team: keep valid domestic id, else look up map / name. */
-export function pickDomesticLeagueId(
-  teamId: number,
-  teamName: string,
-  current: number | null | undefined,
-  byTeamId: ReadonlyMap<number, number>,
-  byName?: ReadonlyMap<string, number>
-): number | null {
-  if (current != null && isTeamProfileOriginLeagueId(current)) return current;
-  const fromId = byTeamId.get(teamId);
-  if (fromId != null) return fromId;
-  if (byName) {
-    const named = byName.get(normalizeTeamName(teamName));
-    if (named != null) {
-      const lid = byTeamId.get(named);
-      if (lid != null) return lid;
-    }
-  }
-  return null;
-}

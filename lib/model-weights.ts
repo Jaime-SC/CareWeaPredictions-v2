@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync } from "fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "fs";
 import path from "path";
 import { prisma } from "./db";
 import type { MarketType } from "./types";
@@ -116,7 +116,6 @@ const WEIGHTS_RELATIVE = path.join("config", "model-weights.json");
 const WEIGHTS_ROW_ID = "default";
 
 let cached: ModelWeights | null = null;
-let cachedMtimeMs = 0;
 let dbHydrated = false;
 
 export function getModelWeightsPath(): string {
@@ -270,11 +269,9 @@ function loadWeightsFromFileSync(): ModelWeights {
     if (!existsSync(filePath)) {
       return structuredClone(DEFAULT_MODEL_WEIGHTS);
     }
-    const stat = statSync(filePath);
     const parsed = JSON.parse(
       readFileSync(filePath, "utf8")
     ) as Partial<ModelWeights>;
-    cachedMtimeMs = stat.mtimeMs;
     return normalizeWeights(parsed);
   } catch (err) {
     console.warn("[model-weights] file load failed, using defaults:", err);
@@ -353,16 +350,9 @@ export async function saveModelWeights(weights: ModelWeights): Promise<void> {
       mkdirSync(dir, { recursive: true });
     }
     writeFileSync(filePath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
-    cachedMtimeMs = statSync(filePath).mtimeMs;
   } catch {
     // read-only serverless — Neon is source of truth
   }
-}
-
-export function invalidateModelWeightsCache(): void {
-  cached = null;
-  cachedMtimeMs = 0;
-  dbHydrated = false;
 }
 
 /** Emergency wipe: restore factory-neutral weights in Neon (+ file when writable). */
@@ -380,7 +370,6 @@ export async function resetModelWeights(): Promise<ModelWeights> {
   } catch (err) {
     console.warn("[model-weights] reset write failed; in-memory defaults:", err);
     cached = config;
-    cachedMtimeMs = 0;
     dbHydrated = true;
     return config;
   }

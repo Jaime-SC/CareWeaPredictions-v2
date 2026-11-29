@@ -8,7 +8,6 @@
 import { prisma } from "../lib/db";
 import {
   computeXCard,
-  computeCardProbabilities,
   resolveRivalryMultiplier,
   xCardProbabilities,
 } from "../lib/friction-engine";

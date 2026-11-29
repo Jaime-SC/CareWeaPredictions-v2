@@ -1878,45 +1878,6 @@ export async function checkAutomatedManagerChange(
 }
 
 /**
- * Injuries ∩ top scorers → keyAbsencesCount (delegates to injuries-checker).
- */
-export async function fetchKeyAbsencesForFixture(
-  fixtureId: number,
-  teamId: number,
-  teamName = ""
-): Promise<{ count: number; updated: boolean }> {
-  if (
-    !Number.isFinite(fixtureId) ||
-    fixtureId <= 0 ||
-    !Number.isFinite(teamId) ||
-    teamId <= 0
-  ) {
-    return { count: 0, updated: false };
-  }
-  try {
-    const { checkMatchInjuries } = await import("./injuries-checker");
-    // Need opponent id for the checker API; use teamId as both when unknown.
-    const result = await checkMatchInjuries(fixtureId, teamId, teamId, {
-      homeName: teamName,
-      awayName: teamName,
-      persistProfiles: true,
-      allowLive: true,
-    });
-    const count =
-      result.home.teamId === teamId
-        ? result.home.keyAbsencesCount
-        : result.away.keyAbsencesCount;
-    return { count, updated: true };
-  } catch (err) {
-    console.warn(
-      `[team-profiler] key absences fixture=${fixtureId} team=${teamId}:`,
-      err
-    );
-    return { count: 0, updated: false };
-  }
-}
-
-/**
  * Before Poisson: auto-detect recent DT changes + key absences (injuries-checker).
  * Injuries use shared cache key injuries_fixture_{id}, TTL 12h on live miss.
  */

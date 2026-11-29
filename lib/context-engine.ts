@@ -13,9 +13,6 @@ import { EARLY_SEASON_MIN_MATCHES } from "./utils/season-mapper";
 
 export {
   EARLY_SEASON_MIN_MATCHES,
-  earlySeasonCurrentWeight,
-  getTargetSeason,
-  seasonFallbackCandidates,
 } from "./utils/season-mapper";
 
 /** True when current-season sample is too thin for stand-alone Poisson λ. */
@@ -115,37 +112,6 @@ const FLAG_NOTES: Record<string, string> = {
     "Eliminación directa — válido solo 90 min reglamentarios",
   KNOCKOUT_COMEBACK:
     "Favorito va perdiendo el global — más goles esperados (90 min)",
-};
-
-/** Short UI badges (match cards / parlay legs). */
-export const CONTEXT_BADGE_LABELS: Record<string, string> = {
-  HOME_DOMINANT: "Fuerte de Local",
-  HOME_FORTRESS: "Fortaleza Local",
-  AWAY_LEAKY: "Visita Frágil",
-  AWAY_MUTED: "Visita Sin Gol",
-  KEY_INJURY_STRIKER: "Baja Clave (ATA)",
-  KEY_INJURY_GOALKEEPER: "Baja Clave (POR)",
-  KEY_INJURY_DEFENDER: "Baja Clave (DEF)",
-  KEY_INJURY_CLUSTER: "Varias Bajas",
-  FRIENDLY_HIGH_VARIANCE: "Amistoso",
-  PRE_SEASON: "Pretemporada",
-  H2H_HOME_DOMINANT: "Dominio H2H Local",
-  H2H_AWAY_DOMINANT: "Dominio H2H Visita",
-  H2H_HIGH_SCORING: "H2H Goleador",
-  H2H_LOW_SCORING: "H2H Bajo Gol",
-  H2H_DRAWISH: "H2H Empates",
-  H2H_THIN_SAMPLE: "Poco H2H",
-  HOME_WIN_STREAK: "Racha Local",
-  AWAY_WIN_STREAK: "Racha Visita",
-  HIGH_RISK_DERBY: "Clásico",
-  FATIGUE_HOME: "Fatiga Local",
-  FATIGUE_AWAY: "Fatiga Visita",
-  NEARBY_INTERNATIONAL_MATCH_PRESENT:
-    "⚠️ RIESGO DE ROTACIÓN (Filtro Desactivado)",
-  KNOCKOUT_LEG_1: "Ida (90 min)",
-  KNOCKOUT_LEG_2: "Vuelta (90 min)",
-  KNOCKOUT_SINGLE: "KO 90 min",
-  KNOCKOUT_COMEBACK: "Remontada (Overs)",
 };
 
 /** Friendlies / pre-season: raise eligibility floor from 80% → 85%. */
@@ -309,31 +275,6 @@ export function resolveContextMinProbability(
     return Math.max(baseMin, FRIENDLY_MIN_PROBABILITY);
   }
   return baseMin;
-}
-
-export function contextBadgeLabels(flags: string[] | undefined): string[] {
-  if (!flags?.length) return [];
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const flag of flags) {
-    const label = CONTEXT_BADGE_LABELS[flag] ?? FLAG_NOTES[flag] ?? flag;
-    if (seen.has(label)) continue;
-    seen.add(label);
-    out.push(label);
-  }
-  return out;
-}
-
-/** Replace internal context flag codes in AI-judge prose with Spanish notes. */
-export function humanizeContextFlagsInText(text: string): string {
-  if (!text) return text;
-  let out = text;
-  const flags = Object.keys(FLAG_NOTES).sort((a, b) => b.length - a.length);
-  for (const flag of flags) {
-    const note = FLAG_NOTES[flag];
-    out = out.replace(new RegExp(`\\b${flag}\\b`, "g"), note);
-  }
-  return out;
 }
 
 /**

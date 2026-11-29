@@ -14,13 +14,3 @@ export function EmptyState({ empty, note, children, className }: { empty: string
     </BackgroundPaths>
   );
 }
-
-/** Placeholder screen for routes whose data arrives in F4: title + empty state. */
-export function EmptyScreen({ title, empty, note }: { title: string; empty: string; note: string }) {
-  return (
-    <main className="mx-auto max-w-6xl px-4 pt-6 md:px-8 md:pt-10">
-      <h1 className="font-display text-display uppercase">{title}</h1>
-      <EmptyState className="mt-6" empty={empty} note={note} />
-    </main>
-  );
-}

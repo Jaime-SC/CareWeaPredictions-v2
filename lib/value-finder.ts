@@ -89,23 +89,6 @@ export function isValueBet(
   return valueMarginPercent(modelProbability, bookmakerOdds) >= effective;
 }
 
-export function formatValueBadge(edge: number): string | null {
-  if (edge < VALUE_EDGE_THRESHOLD) return null;
-  const pct = Math.round(edge * 100);
-  return `[VALUE +${pct}%]`;
-}
-
-/** Ranking boost so positive-value legs are preferred in accumulator selection. */
-export function valueRankBonus(
-  modelProbability: number,
-  odds: number
-): number {
-  const edge = valueEdge(modelProbability, odds);
-  if (edge < VALUE_EDGE_THRESHOLD) return 0;
-  // Strong nudge once past the 5% threshold
-  return 0.5 + edge * 4;
-}
-
 /**
  * Stable sort: value legs first (by edge desc), then original order.
  */

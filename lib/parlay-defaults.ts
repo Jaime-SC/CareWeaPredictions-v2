@@ -89,12 +89,6 @@ export const DEFAULT_AUTO_PARLAY_CONFIG: ParlayConfig = {
  */
 export const FUN_MAX_DAYS_AHEAD = 5;
 
-export const STRATEGY_DAYS_AHEAD: Record<StrategyMode, number> = {
-  "daily-safe": 0,
-  "daily-fun": 0,
-  "monopoly-asymmetry": 0,
-};
-
 export function resolveStrategyMode(value: unknown): StrategyMode {
   if (
     value === "daily-fun" ||

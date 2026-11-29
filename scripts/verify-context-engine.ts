@@ -132,7 +132,7 @@ const { contextFlags, perMarket } = applyContextToMarkets(base, {
   dnb_away: 0.38,
 } as Record<MarketType, number>);
 
-const { markets, contextNotes } = predictMatchMarkets(base);
+const { contextNotes } = predictMatchMarkets(base);
 const underDerby = predictMatchMarkets({
   ...base,
   home: { ...base.home, name: "Real Madrid", shortName: "RMA" },

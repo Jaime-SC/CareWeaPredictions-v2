@@ -7,7 +7,6 @@
  */
 import { poissonOverProb } from "./phase2-markets";
 import { isInternationalKnockoutCompetitionId } from "./referee-engine";
-import type { MarketType } from "./types";
 
 /** PPDA threshold below which high-press friction boost activates. */
 const HIGH_PRESS_PPDA = 8;
@@ -182,17 +181,4 @@ export function xCardProbabilities(
   const xCard = computeXCard(input);
   const probs = computeCardProbabilities(xCard.xCardHome, xCard.xCardAway);
   return { ...probs, xCard };
-}
-
-/** Subset of CardProbabilities as a Partial<Record<MarketType, number>>. */
-export function cardProbsAsMarketMap(
-  probs: CardProbabilities
-): Partial<Record<MarketType, number>> {
-  return {
-    cards_btts: probs.cards_btts,
-    cards_over_3_5: probs.cards_over_3_5,
-    cards_under_3_5: probs.cards_under_3_5,
-    cards_over_4_5: probs.cards_over_4_5,
-    cards_under_4_5: probs.cards_under_4_5,
-  };
 }

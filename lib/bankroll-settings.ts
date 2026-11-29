@@ -85,16 +85,3 @@ export function isVirginBankrollRow(row: {
     row.maxRiskParlay === d.maxRiskParlay
   );
 }
-
-export function settingsEqual(
-  a: BankrollSettings,
-  b: BankrollSettings
-): boolean {
-  return (
-    a.totalBankroll === b.totalBankroll &&
-    a.currency === b.currency &&
-    a.minBookmakerStake === b.minBookmakerStake &&
-    a.maxRiskSingle === b.maxRiskSingle &&
-    a.maxRiskParlay === b.maxRiskParlay
-  );
-}

@@ -411,24 +411,6 @@ export function overUnderProbability(
   return over;
 }
 
-export function underProbability(matrix: number[][], line: number): number {
-  return Math.max(0, 1 - overUnderProbability(matrix, line));
-}
-
-/** P(team scores ≥ 1) */
-export function teamScoresProbability(
-  matrix: number[][],
-  side: "home" | "away"
-): number {
-  let p = 0;
-  for (let h = 0; h <= MAX_GOALS; h++) {
-    for (let a = 0; a <= MAX_GOALS; a++) {
-      if (side === "home" ? h >= 1 : a >= 1) p += matrix[h][a];
-    }
-  }
-  return p;
-}
-
 /** P(team goals > line), e.g. team total over 1.5 → line=1.5 */
 export function teamOverProbability(
   matrix: number[][],
@@ -533,43 +515,6 @@ export function hasBookmakerOdds(odds: MatchOdds): boolean {
 export function fairDecimalOdds(probability: number, margin = 1.03): number {
   const p = Math.min(0.97, Math.max(0.05, probability));
   return Number(Math.max(1.05, margin / p).toFixed(3));
-}
-
-/** Build a full MatchOdds board from Poisson probs (margin 1 = pure fair). */
-export function fairOddsBoardFromProbs(
-  probs: Record<MarketType, number>,
-  margin = 1
-): MatchOdds {
-  const f = (p: number) => fairDecimalOdds(p ?? 0.5, margin);
-  const board: MatchOdds = {
-    home: f(probs.home),
-    draw: f(probs.draw),
-    away: f(probs.away),
-    doubleChance1X: f(probs["1x"]),
-    doubleChanceX2: f(probs.x2),
-    over05: f(probs.over_0_5),
-    over15: f(probs.over_1_5),
-    over25: f(probs.over_2_5),
-    under35: f(probs.under_3_5),
-    under45: f(probs.under_4_5),
-    homeScores: f(probs.home_scores),
-    awayScores: f(probs.away_scores),
-    homeOver15: f(probs.home_over_1_5),
-    awayOver15: f(probs.away_over_1_5),
-    dnbHome: f(probs.dnb_home),
-    dnbAway: f(probs.dnb_away),
-    bttsYes: f(probs.btts_yes),
-    bttsNo: f(probs.btts_no),
-  };
-  for (const [market, key] of Object.entries(PHASE2_ODDS_KEY) as Array<
-    [MarketType, keyof MatchOdds]
-  >) {
-    const p = probs[market];
-    if (p != null && p > 0) {
-      (board as unknown as Record<string, number>)[key] = f(p);
-    }
-  }
-  return board;
 }
 
 export function predictMatchMarkets(

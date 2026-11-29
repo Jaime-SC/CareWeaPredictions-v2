@@ -8,104 +8,10 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export function formatPercent(value: number, digits = 1): string {
-  return `${(value * 100).toFixed(digits)}%`;
-}
-
-export function formatOdds(value: number): string {
-  return value.toFixed(2);
-}
-
 /** Redondea montos CLP a máximo 2 decimales. */
 export function roundCLP(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.round(value * 100) / 100;
-}
-
-function formatCLPAmount(value: number): string {
-  const n = roundCLP(value);
-  const hasCents = Math.round(Math.abs(n) * 100) % 100 !== 0;
-  return n.toLocaleString("es-CL", {
-    minimumFractionDigits: hasCents ? 2 : 0,
-    maximumFractionDigits: 2,
-  });
-}
-
-export function formatCLP(value: number): string {
-  return `$${formatCLPAmount(value)} CLP`;
-}
-
-/**
- * Parse a CLP amount from user input.
- * Chile: `.` miles, `,` decimal (ej. 10.000,50). También acepta `10000.5`.
- */
-export function parseStakeCLP(raw: string): number | null {
-  const cleaned = raw.trim().replace(/[$\s]/g, "");
-  if (!cleaned) return null;
-
-  let normalized: string;
-  if (cleaned.includes(",")) {
-    const [intPart, ...rest] = cleaned.split(",");
-    const frac = rest.join("").replace(/\D/g, "").slice(0, 2);
-    const ints = intPart.replace(/\./g, "").replace(/\D/g, "");
-    if (!ints && !frac) return null;
-    normalized = `${ints || "0"}${frac ? `.${frac}` : ""}`;
-  } else if (/^\d+\.\d{1,2}$/.test(cleaned)) {
-    normalized = cleaned;
-  } else {
-    const digits = cleaned.replace(/[^\d]/g, "");
-    if (!digits) return null;
-    normalized = digits;
-  }
-
-  const value = Number(normalized);
-  if (!Number.isFinite(value) || value <= 0) return null;
-  return roundCLP(value);
-}
-
-/**
- * Formatea input de montos en estilo chileno (10.000 o 10.000,50).
- * Conserva la coma decimal mientras se escribe (máx. 2 dígitos).
- */
-export function formatStakeInput(raw: string): string {
-  const trimmed = raw.trim();
-  // Número JS / pegado con punto decimal → estilo chileno
-  if (/^\d+\.\d{1,2}$/.test(trimmed)) {
-    const [intPart, frac] = trimmed.split(".");
-    return `${Number(intPart).toLocaleString("es-CL")},${frac}`;
-  }
-
-  const s = trimmed.replace(/[^\d.,]/g, "");
-  if (!s) return "";
-
-  // Una sola coma decimal; el resto de separadores se ignoran en la fracción
-  const commaIdx = s.indexOf(",");
-  let intRaw: string;
-  let frac: string | undefined;
-  if (commaIdx !== -1) {
-    intRaw = s.slice(0, commaIdx);
-    frac = s
-      .slice(commaIdx + 1)
-      .replace(/[^\d]/g, "")
-      .slice(0, 2);
-  } else if (/^\d{1,3}(\.\d{3})+$/.test(s) || !s.includes(".")) {
-    // Solo miles o solo dígitos
-    intRaw = s;
-    frac = undefined;
-  } else if (/^\d+\.\d{1,2}$/.test(s)) {
-    const parts = s.split(".");
-    intRaw = parts[0];
-    frac = parts[1];
-  } else {
-    intRaw = s.replace(/\./g, "");
-    frac = undefined;
-  }
-
-  const intDigits = intRaw.replace(/\D/g, "");
-  if (!intDigits && frac === undefined) return "";
-  const formattedInt = Number(intDigits || "0").toLocaleString("es-CL");
-  if (frac !== undefined) return `${formattedInt},${frac}`;
-  return formattedInt;
 }
 
 /** Standardized unit stake for analytics (1U per ticket). */
@@ -235,24 +141,6 @@ export function getWeeklyDateRange(now: Date = new Date()): WeeklyDateRange {
     toYmd: sunday,
     dates,
   };
-}
-
-/** Kickoff formateado en hora Chile (24h). */
-export function formatKickoff(iso: string): string {
-  try {
-    const formatted = new Intl.DateTimeFormat("es-CL", {
-      timeZone: CHILE_TIMEZONE,
-      weekday: "short",
-      day: "2-digit",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).format(new Date(iso));
-    return `${formatted} CL`;
-  } catch {
-    return iso;
-  }
 }
 
 /** Solo hora HH:mm en Chile. */

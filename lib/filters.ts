@@ -16,20 +16,6 @@ export const MODEL_MARKET_DISAGREE = 0.3;
 
 export type MatchUnavailableReason = typeof UNAVAILABLE_NO_REAL_ODDS;
 
-function hasBookmaker1x2Board(odds: MatchOdds): boolean {
-  return (
-    odds.home > 1 &&
-    odds.draw > 1 &&
-    odds.away > 1 &&
-    odds.doubleChance1X > 1
-  );
-}
-
-/** True when the fixture carries a real bookmaker 1X2 + double-chance board. */
-export function hasRealBookmakerOdds(match: Match): boolean {
-  return hasBookmaker1x2Board(match.odds);
-}
-
 /**
  * Keep fixtures even without live bookmaker odds — Poisson fair odds fill the
  * board downstream in `predictMatchMarkets`.

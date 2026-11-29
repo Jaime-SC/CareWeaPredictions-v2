@@ -348,16 +348,12 @@ function h2hForMatch(
 
     let homeWon = false;
     let awayWon = false;
-    let draw = false;
     if (sameVenue) {
       if (fx.homeGoals > fx.awayGoals) homeWon = true;
-      else if (fx.homeGoals === fx.awayGoals) draw = true;
-      else awayWon = true;
+      else if (fx.homeGoals < fx.awayGoals) awayWon = true;
     } else if (fx.awayGoals > fx.homeGoals) {
       homeWon = true;
-    } else if (fx.homeGoals === fx.awayGoals) {
-      draw = true;
-    } else {
+    } else if (fx.homeGoals > fx.awayGoals) {
       awayWon = true;
     }
 

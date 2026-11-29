@@ -84,8 +84,6 @@ import {
 } from "./monopoly-engine";
 import { recalculateParlay } from "./parlay-recalc";
 import { ALL_PARLAY_MARKETS } from "./phase2-markets";
-
-export { DEFAULT_AUTO_PARLAY_CONFIG } from "./parlay-defaults";
 export { getWeeklyDateRange };
 export { recalculateParlay };
 

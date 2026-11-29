@@ -20,13 +20,6 @@ export interface TuningConfig {
   marketMultipliers: Record<string, number>; // e.g. { "OVER_1_5": 1.02 }
 }
 
-export const DEFAULT_TUNING_CONFIG: TuningConfig = {
-  lastCalibratedAt: "",
-  totalBetsAnalyzed: 0,
-  leagueMultipliers: {},
-  marketMultipliers: {},
-};
-
 const CONFIG_RELATIVE = path.join("data", "tuning-config.json");
 
 let cached: TuningConfig | null = null;
@@ -229,9 +222,4 @@ export function resetTuningConfig(): TuningConfig {
     cachedMtimeMs = 0;
     return config;
   }
-}
-
-export function invalidateTuningConfigCache(): void {
-  cached = null;
-  cachedMtimeMs = 0;
 }

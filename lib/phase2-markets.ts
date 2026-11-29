@@ -89,10 +89,6 @@ export const ALL_PARLAY_MARKETS = new Set<MarketType>([
   ...PHASE2_MARKET_TYPES,
 ]);
 
-export function isPhase2Market(market: MarketType): boolean {
-  return (PHASE2_MARKET_TYPES as string[]).includes(market);
-}
-
 /** Markets that need fixture statistics (corners/cards) to settle. */
 export function needsFixtureStatSettlement(market: MarketType): boolean {
   return (

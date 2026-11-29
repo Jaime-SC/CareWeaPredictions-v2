@@ -28,8 +28,6 @@ import {
 export const MIN_SAMPLE_PARTIAL = 5;
 /** Full target (before EMA). */
 export const MIN_SAMPLE_FULL = 15;
-/** Min picks settled in one settle run before auto-calibration fires. */
-export const MIN_SETTLEMENT_CALIBRATION_BATCH = 5;
 /** Backward-compatible alias used by older call sites / smokes. */
 export const MIN_TUNING_SAMPLE_SIZE = MIN_SAMPLE_PARTIAL;
 

@@ -2,11 +2,7 @@
  * Referee strictness resolution across all 35 whitelisted competitions.
  * League-specific stats with competition-baseline fallback when n < MIN_SAMPLE.
  */
-import {
-  isInternationalKnockoutCompetitionId,
-  parseLeagueId,
-  resolveLeagueRegion,
-} from "../config/allowed-leagues";
+import { isInternationalKnockoutCompetitionId, parseLeagueId } from "../config/allowed-leagues";
 
 export { isInternationalKnockoutCompetitionId };
 
@@ -85,40 +81,6 @@ async function getCompetitionBaselineAsync(
     /* fallback */
   }
   return GLOBAL_YELLOW_BASELINE;
-}
-
-/** Warm in-memory cache from DB rows (call at startup or after ingest). */
-export async function warmRefereeCache(): Promise<void> {
-  const { prisma } = await import("./db");
-  const [profiles, baselines] = await Promise.all([
-    prisma.refereeProfile.findMany({
-      include: { leagueStats: true },
-    }),
-    prisma.competitionCardBaseline.findMany(),
-  ]);
-
-  refereeCache.clear();
-  baselineByLeague.clear();
-
-  for (const b of baselines) {
-    setCompetitionBaseline(b.leagueId, b.avgYellowCards);
-  }
-
-  for (const p of profiles) {
-    const byLeague = new Map<number, RefereeLeagueCacheEntry>();
-    for (const ls of p.leagueStats) {
-      byLeague.set(ls.leagueId, {
-        strictnessIndex: ls.strictnessIndex,
-        matchCount: ls.matchCount,
-        avgYellowCards: ls.avgYellowCards,
-      });
-    }
-    refereeCache.set(p.name, {
-      globalStrictness: p.strictnessIndex,
-      matchCount: p.matchCount,
-      byLeague,
-    });
-  }
 }
 
 export function resetRefereeCache(): void {
@@ -215,30 +177,4 @@ export function resolveRefereeStrictness(
   leagueId?: number | null
 ): number {
   return peekRefereeStrictness(referee, leagueId);
-}
-
-/** Async alias; warms cache on first miss. */
-export async function resolveRefereeStrictnessAsync(
-  referee?: string | null,
-  leagueId?: number | null,
-  asOf?: Date
-): Promise<number> {
-  if (refereeCache.size === 0) {
-    try {
-      await warmRefereeCache();
-    } catch {
-      /* DB unavailable */
-    }
-  }
-  if (asOf) {
-    return resolveRefereeStrictnessAt(referee, leagueId, asOf);
-  }
-  return peekRefereeStrictness(referee, leagueId);
-}
-
-export function refereeRegionForLeague(
-  leagueId?: number | null
-): string | undefined {
-  const region = resolveLeagueRegion(leagueId);
-  return region ?? undefined;
 }
