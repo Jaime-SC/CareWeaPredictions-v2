@@ -1,9 +1,9 @@
 name: TimesFM team forecasts
 
 on:
-  # Manual only until the F7 cutover (same Neon DB as v1). Re-enable after the cutover:
-  # schedule:
-  #   - cron: "0 6 * * *" # after v1's profile-snapshots (04:30): forecasts read TeamProfileSnapshot
+  # F7: after the v2's cron/profile-snapshots (10:00 UTC, Hobby fires within the hour): forecasts read TeamProfileSnapshot.
+  schedule:
+    - cron: "0 12 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -50,5 +50,6 @@ jobs:
         run: |
           args=(--direct-db)
           if [ -n "$AS_OF" ]; then args+=(--as-of "$AS_OF"); fi
-          if [ "$DRY_RUN" != "false" ]; then args+=(--dry-run); fi
+          # Scheduled runs have no inputs (empty) and write; a manual run is a dry run unless unticked.
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           python scripts/python/timesfm_forecast.py "${args[@]}"
