@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { grantWriteAccess, hasWriteAccess, writesConfigured } from "@/app/_server/access";
-import { dataSource } from "@/app/_server/source";
+import { betKey, dataSource } from "@/app/_server/source";
 
 export type UnlockResult = { ok: true } | { ok: false; error: string };
 
@@ -33,6 +33,13 @@ const BetInput = z.object({
 });
 export type BetInput = z.infer<typeof BetInput>;
 
+/**
+ * Same fixture + market being registered right now. recordBet's duplicate check is a read before the insert and the
+ * table has no unique index, so two tabs submitting at once could both debit and both insert.
+ * shortcut: per server instance only; across serverless instances it needs a unique index (a migration: ask first).
+ */
+const inFlight = new Set<string>();
+
 export type RecordResult =
   | { ok: true; duplicate: boolean; bankroll: number }
   | { ok: false; error: string; locked?: true; bankroll?: number };
@@ -47,6 +54,17 @@ export async function recordSafeBet(raw: BetInput): Promise<RecordResult> {
   const parsed = BetInput.safeParse(raw);
   if (!parsed.success) return { ok: false, error: "Los datos de la apuesta no son válidos." };
   const { date, stakeCLP, pick } = parsed.data;
+  const key = `${date}|${betKey(pick.matchId, pick.matchLabel, pick.market)}`;
+  if (inFlight.has(key)) return { ok: false, error: "Esta apuesta ya se está registrando. Espera un momento." };
+  inFlight.add(key);
+  try {
+    return await registerOnce(date, stakeCLP, pick);
+  } finally {
+    inFlight.delete(key);
+  }
+}
+
+async function registerOnce(date: string, stakeCLP: number, pick: BetInput["pick"]): Promise<RecordResult> {
   const src = await dataSource();
 
   const debit = await src.debit(stakeCLP);

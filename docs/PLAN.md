@@ -521,7 +521,7 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
     - **Límites:** solo calienta la vista sin filtros (la clave incluye país y liga). El primer cálculo tarda unos
       4 min, más que el `maxDuration` de 60 s de los crons actuales, así que necesita `maxDuration` de 300 o más.
       Consume consultas de API-Football del mismo día.
-- **Playwright** (83 pasan y 1 se omite a propósito, el de F3):
+- **Playwright** (85 pasan y 1 se omite a propósito, el de F3; 83 al abrir la PR, 2 más por la revisión):
   - **Por pantalla:** datos, vacío, error con recuperación y muestra insuficiente (`thin`).
   - **URL y Atrás:** periodo en la URL con Atrás; búsqueda con debounce en `?q=` y equipo en la URL con Atrás; lista y
     detalle en móvil frente a lado a lado.
@@ -552,6 +552,15 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
     vista previa y abrir directo la ruta que se va a revisar.
 - **Nota de entorno:** Turbopack en dev guardó en caché un CSS viejo y no vio clases nuevas de un archivo reescrito. Se
   resolvió borrando `.next/dev`.
+- **Revisión de la PR #4 (sobre `app/actions.ts`, código de F3):**
+  - **Dos envíos a la vez: mitigado.** Un candado en memoria por fecha, partido y mercado rechaza el segundo envío
+    antes de descontar el bankroll ("Esta apuesta ya se está registrando"). Tiene test con dos pestañas. `shortcut:`
+    cubre una sola instancia del servidor; entre instancias de Vercel hace falta un índice único en Neon (una
+    migración, pedir aprobación).
+  - **Rehacer el pick en el servidor: descartado.** La apuesta se hace en JugaBet y aquí se registra la cuota tomada,
+    que puede diferir de la mostrada. Solo quien tiene el código de escritura puede enviar. Además, rehacerlo llamaría a
+    `/api/predict` dentro de la acción: si la caché no coincide con los filtros de la página, son minutos de cálculo y
+    consultas de API-Football.
 - **Pendientes para F5:**
   - **Recalibrar el modelo:** +20,5 pp de optimismo, con muestra suficiente en Goles más/menos, Doble oportunidad y Goles
     del 1.er tiempo. Doble oportunidad pierde −9 pp contra lo implícito.

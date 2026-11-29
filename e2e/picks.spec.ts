@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { BANKROLL, countActions, expect, grantWrites, test, useScenario, WRITE_PASSCODE } from "./fixtures";
+import { BANKROLL, countActions, expect, grantWrites, mockShellApis, test, useScenario, WRITE_PASSCODE } from "./fixtures";
 
 const clp = (n: number) => new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 }).format(n);
 const pickOfTheDay = (page: Page) => page.getByRole("region", { name: /Colo-Colo/ });
@@ -257,4 +257,30 @@ test("an empty day offers the next one; the ticker pause is a real button", asyn
   await expect(pause).toHaveAttribute("data-variant", "outline");
   await pause.click();
   await expect(page.getByRole("button", { name: "Reanudar cinta" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("two tabs registering the same pick at once: only one goes through", async ({ page, context, isMobile }) => {
+  // One pick per project, and never the pick of the day: the in-flight lock is per server, shared by parallel tests.
+  const match = isMobile ? "Real Madrid vs Getafe" : "Arsenal vs Fulham";
+  await useScenario(page, "slow-record");
+  await grantWrites(page);
+  const other = await context.newPage(); // same context: same cookies, and the shell mocks are per page
+  await mockShellApis(other);
+  const sheets = [];
+  for (const p of [page, other]) {
+    await p.goto("/");
+    await p.getByRole("listitem").filter({ hasText: match }).getByRole("button", { name: /Registrar apuesta/ }).click();
+    const sheet = p.getByRole("dialog", { name: "Registrar apuesta" });
+    await expect(sheet.getByRole("button", { name: "Registrar sin deslizar" })).toBeEnabled();
+    sheets.push(sheet);
+  }
+  await Promise.all(sheets.map((s) => s.getByRole("button", { name: "Registrar sin deslizar" }).click()));
+  const texts = await Promise.all(
+    sheets.map(async (s) => {
+      await expect(s.getByText(/Registrada · pendiente|ya se está registrando/)).toBeVisible();
+      return s.innerText();
+    }),
+  );
+  expect(texts.filter((t) => t.includes("Registrada · pendiente"))).toHaveLength(1);
+  expect(texts.filter((t) => t.includes("ya se está registrando"))).toHaveLength(1);
 });

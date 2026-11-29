@@ -15,7 +15,7 @@ export const BANKROLL = 512_350;
 export const WRITE_PASSCODE = "e2e-passcode-not-a-secret";
 
 /** Scenario names, set per test with the `e2e-scenario` cookie. */
-export type Scenario = "ok" | "empty" | "error" | "duplicate" | "record-error" | "insufficient" | "registered" | "thin" | "slow";
+export type Scenario = "ok" | "empty" | "error" | "duplicate" | "record-error" | "insufficient" | "registered" | "thin" | "slow" | "slow-record";
 
 function pick(matchId: string, home: string, away: string, leagueName: string, leagueId: number, time: string, market: MarketType, marketLabel: string, odds: number, modelProbability: number, contextFlags?: string[]): SafePick {
   return {
@@ -243,7 +243,10 @@ export function fixtureSource(raw: string | undefined): DataSource {
       scenario === "registered" ? [ticket("t-today", date, 5000, [leg("Colo-Colo vs Cobresal", "1x", "Colo-Colo o empate", 1.22, "pending", null, `${date}T20:30:00-03:00`, 9001)], "pending")] : [],
     debit: async (amount) => (scenario === "insufficient" ? { ok: false, reason: "insufficient", bankroll: BANKROLL } : { ok: true, bankroll: BANKROLL - amount }),
     refund: async () => BANKROLL,
-    record: async () => (scenario === "record-error" ? fail() : { ticketId: "t-e2e", duplicate: scenario === "duplicate" }),
+    record: async () => {
+      if (scenario === "slow-record") await new Promise((r) => setTimeout(r, 2000)); // holds the in-flight window open
+      return scenario === "record-error" ? fail() : { ticketId: "t-e2e", duplicate: scenario === "duplicate" };
+    },
     stats: async () =>
       scenario === "error" ? fail() : { tickets: scenario === "empty" ? [] : scenario === "thin" ? HISTORY : richHistory(), bankroll: BANKROLL },
     health: async () =>
