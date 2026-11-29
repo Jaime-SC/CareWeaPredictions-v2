@@ -5,8 +5,8 @@ name: closing-odds
 # Spends one API-Football /odds call per page per fixture with a PENDING pick in the next 40 min.
 on:
   workflow_dispatch:
-  # schedule:
-  #   - cron: "*/30 * * * *" # activated in F7 step 5, after the v1 is off
+  schedule:
+    - cron: "*/30 * * * *" # F7 step 5, approved; GitHub may start runs late
 
 jobs:
   capture:
