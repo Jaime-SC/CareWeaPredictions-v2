@@ -18,32 +18,11 @@ export const SA_ANNUAL_SEASON_LEAGUE_IDS: ReadonlySet<number> = new Set([
   13, // Copa Libertadores
 ]);
 
-/** England / Spain / Italy (+ cups) and UEFA — season starts in August. */
-export const EUROPE_SPLIT_SEASON_LEAGUE_IDS: ReadonlySet<number> = new Set([
-  39, // Premier League
-  40, // Championship
-  45, // FA Cup
-  48, // EFL Cup
-  140, // La Liga
-  141, // LaLiga 2
-  143, // Copa del Rey
-  135, // Serie A
-  136, // Serie B
-  137, // Coppa Italia
-  2, // Champions League
-  3, // Europa League
-  848, // Conference League
-]);
-
 /** Min finished matches before trusting current-season Poisson sample alone. */
 export const EARLY_SEASON_MIN_MATCHES = 5;
 
 export function isSouthAmericanAnnualLeague(leagueId: number): boolean {
   return SA_ANNUAL_SEASON_LEAGUE_IDS.has(leagueId);
-}
-
-export function isEuropeanSplitLeague(leagueId: number): boolean {
-  return EUROPE_SPLIT_SEASON_LEAGUE_IDS.has(leagueId);
 }
 
 /**

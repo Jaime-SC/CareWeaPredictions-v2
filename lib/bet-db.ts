@@ -17,8 +17,8 @@ import type {
   StatsSummaryMeta,
   TrainingFeatureRow,
 } from "./bet-types";
-import type { GeneratedParlay, MarketType, StrategyMode } from "./types";
-import { chileDateString, toIsoDateTime, UNIT_STAKE } from "./utils";
+import type { MarketType, StrategyMode } from "./types";
+import { chileDateString, toIsoDateTime } from "./utils";
 import { computePerformanceMetrics } from "./stats";
 
 export type {
@@ -394,55 +394,6 @@ export async function recordBetsFromHistory(
   return results;
 }
 
-/** Persist a combinada; overwrites the pending ticket for that date+mode. */
-export async function recordBetFromParlay(
-  parlay: GeneratedParlay,
-  date = chileDateString()
-) {
-  const strategyMode = parlay.strategyMode ?? "daily-fun";
-  return recordBet({
-    date,
-    strategyMode,
-    mode: modeFromStrategy(strategyMode),
-    stakeCLP: UNIT_STAKE,
-    totalOdds: parlay.totalOdds,
-    payoutCLP: UNIT_STAKE * parlay.totalOdds,
-    legs: parlay.legs.map((leg) => ({
-      matchId: leg.matchId,
-      matchLabel: leg.matchLabel,
-      leagueName: leg.leagueName,
-      kickoff: leg.kickoff,
-      market: leg.market,
-      marketLabel: leg.marketLabel,
-      odds: leg.odds,
-      modelProbability: leg.modelProbability,
-    })),
-  });
-}
-
-/** Insert only new individual picks; already registered fixture+market rows are kept. */
-export async function recordSafePicks(
-  picks: RecordBetLegInput[],
-  date = chileDateString()
-) {
-  let saved = 0;
-  let duplicates = 0;
-  for (const pick of picks) {
-    const result = await recordBet({
-      date,
-      strategyMode: "daily-safe",
-      mode: "Segura",
-      stakeCLP: UNIT_STAKE,
-      totalOdds: pick.odds,
-      payoutCLP: UNIT_STAKE * pick.odds,
-      legs: [pick],
-    });
-    if (result.duplicate) duplicates += 1;
-    else saved += 1;
-  }
-  return { saved, duplicates };
-}
-
 function mapTicketToHistory(row: {
   id: string;
   date: string;
@@ -548,31 +499,6 @@ export async function listTicketsAsHistory(): Promise<HistoryBet[]> {
   });
 
   return rows.map(mapTicketToHistory);
-}
-
-export async function updateTicketStatusInDb(
-  ticketId: string,
-  status: BetStatus
-): Promise<void> {
-  const dbStatus = toDbOutcome(status);
-  await prisma.accumulatorTicket.update({
-    where: { id: ticketId },
-    data: { status: dbStatus },
-  });
-
-  if (status === "void") {
-    // Neon HTTP: no updateMany (Prisma wraps it in a transaction).
-    const legs = await prisma.prediction.findMany({
-      where: { ticketId },
-      select: { id: true },
-    });
-    for (const leg of legs) {
-      await prisma.prediction.update({
-        where: { id: leg.id },
-        data: { outcome: "VOID" },
-      });
-    }
-  }
 }
 
 export async function syncOutcomesFromHistory(

@@ -4,9 +4,10 @@
  */
 import { spawnSync } from "node:child_process";
 
+// run-backtest-compare and analyze-calibration are not here: they read Neon (and football-data), so they can't run offline/in CI.
 const OFFLINE = [
-  "run-backtest-compare", "verify-allowed-leagues", "verify-auto-tuner", "verify-auto-tuning",
-  "verify-backtest", "verify-concacaf-origin", "verify-conmebol-origin", "verify-context-engine",
+  "verify-allowed-leagues", "verify-analytics", "verify-calibration", "verify-auto-tuner", "verify-auto-tuning",
+  "verify-backtest", "verify-concacaf-origin", "verify-conmebol-origin", "verify-contrast", "verify-context-engine",
   "verify-context-rules", "verify-cron-decouple", "verify-diversity", "verify-europe-cup-origin",
   "verify-hybrid-engine", "verify-injuries-checker", "verify-knockout-engine",
   "verify-league-labels-serie-a", "verify-league-labels", "verify-leakage-asof",
@@ -15,7 +16,7 @@ const OFFLINE = [
   "verify-pro-metrics", "verify-sa-cup-origin", "verify-season-mapper", "verify-sources",
   "verify-stake-engine", "verify-standings-asof", "verify-team-profile-leakage-asof",
   "verify-team-profiler", "verify-timesfm-engine", "verify-transient-db-retry", "verify-uefa-big5",
-  "verify-walkforward-tuning",
+  "verify-walkforward-tuning", "verify-write-access", "verify-route-auth",
 ];
 
 const failed: string[] = [];

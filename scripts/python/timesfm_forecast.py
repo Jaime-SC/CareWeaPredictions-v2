@@ -240,6 +240,8 @@ def forecast_team(series: dict[str, list[float]]) -> dict[str, float]:
     out: dict[str, float] = {}
     for key in SERIES_KEYS:
         vals = series.get(key) or []
+        if not vals and key != "form":
+            continue  # no data: leave NULL (0.0 would read as "no corners/cards")
         pred = timesfm_or_ewma(vals)
         if key == "form":
             pred = clamp01(pred if vals else 0.5)

@@ -54,7 +54,7 @@ function trimAsOfCache(): void {
   for (let i = 0; i < drop; i++) asOfCache.delete(keys[i]!);
 }
 
-function rowToSnapshot(row: {
+export function rowToSnapshot(row: {
   teamId: number;
   asOfDate: Date;
   timesfmXgScored: number | null;
@@ -68,6 +68,7 @@ function rowToSnapshot(row: {
   timesfmFormScore: number;
   updatedAt?: Date;
 }): TimesfmForecastSnapshot {
+  const orNull = (n: number | null) => (positive(n) ? n : null);
   return {
     teamId: row.teamId,
     asOfDate: ymdUtc(row.asOfDate),
@@ -75,13 +76,18 @@ function rowToSnapshot(row: {
     timesfmXgConceded: row.timesfmXgConceded,
     timesfmNpxGScored: row.timesfmNpxGScored,
     timesfmNpxGConceded: row.timesfmNpxGConceded,
-    timesfmCornersFor: row.timesfmCornersFor,
-    timesfmCornersAgainst: row.timesfmCornersAgainst,
-    timesfmCardsFor: row.timesfmCardsFor,
-    timesfmCardsAgainst: row.timesfmCardsAgainst,
+    // 2026-10-01 rows in Neon carry 0 here (empty-series artifact): read as missing
+    timesfmCornersFor: orNull(row.timesfmCornersFor),
+    timesfmCornersAgainst: orNull(row.timesfmCornersAgainst),
+    timesfmCardsFor: orNull(row.timesfmCardsFor),
+    timesfmCardsAgainst: orNull(row.timesfmCardsAgainst),
     timesfmFormScore: row.timesfmFormScore,
     updatedAt: row.updatedAt?.toISOString(),
   };
+}
+
+function positive(n: number | null | undefined): n is number {
+  return n != null && Number.isFinite(n) && n > 0;
 }
 
 function pickFields(row: TimesfmForecastFields): TimesfmForecastFields {
@@ -101,25 +107,18 @@ function pickFields(row: TimesfmForecastFields): TimesfmForecastFields {
   ) {
     out.timesfmNpxGConceded = row.timesfmNpxGConceded;
   }
-  if (
-    row.timesfmCornersFor != null &&
-    Number.isFinite(row.timesfmCornersFor)
-  ) {
+  // Corners/cards: 0 is the old empty-series artifact of timesfm_forecast.py (no real
+  // per-match average is 0); treat it as missing so card λ is not zeroed.
+  if (positive(row.timesfmCornersFor)) {
     out.timesfmCornersFor = row.timesfmCornersFor;
   }
-  if (
-    row.timesfmCornersAgainst != null &&
-    Number.isFinite(row.timesfmCornersAgainst)
-  ) {
+  if (positive(row.timesfmCornersAgainst)) {
     out.timesfmCornersAgainst = row.timesfmCornersAgainst;
   }
-  if (row.timesfmCardsFor != null && Number.isFinite(row.timesfmCardsFor)) {
+  if (positive(row.timesfmCardsFor)) {
     out.timesfmCardsFor = row.timesfmCardsFor;
   }
-  if (
-    row.timesfmCardsAgainst != null &&
-    Number.isFinite(row.timesfmCardsAgainst)
-  ) {
+  if (positive(row.timesfmCardsAgainst)) {
     out.timesfmCardsAgainst = row.timesfmCardsAgainst;
   }
   if (row.timesfmFormScore != null && Number.isFinite(row.timesfmFormScore)) {

@@ -59,7 +59,6 @@ function clampProb(p: number): number {
 
 export {
   resolveRefereeStrictness,
-  resolveRefereeStrictnessAsync,
 } from "./referee-engine";
 
 function hasAdvancedMetrics(

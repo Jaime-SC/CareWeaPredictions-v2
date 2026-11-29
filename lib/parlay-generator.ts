@@ -84,8 +84,6 @@ import {
 } from "./monopoly-engine";
 import { recalculateParlay } from "./parlay-recalc";
 import { ALL_PARLAY_MARKETS } from "./phase2-markets";
-
-export { DEFAULT_AUTO_PARLAY_CONFIG } from "./parlay-defaults";
 export { getWeeklyDateRange };
 export { recalculateParlay };
 
@@ -358,7 +356,7 @@ export function buildSameGameBetBuilders(
       .filter(
         (m) =>
           BET_BUILDER_PRIMARY.has(m.market) &&
-          m.modelProbability >= primaryMinProb &&
+          m.rawProbability >= primaryMinProb &&
           m.isSafePick
       )
       .sort((a, b) => b.modelProbability - a.modelProbability)[0];
@@ -367,7 +365,7 @@ export function buildSameGameBetBuilders(
       .filter(
         (m) =>
           isBetBuilderSecondaryMarket(m.market) &&
-          m.modelProbability >= secondaryMinProb
+          m.rawProbability >= secondaryMinProb
       )
       .sort((a, b) => b.modelProbability - a.modelProbability)[0];
 
@@ -507,7 +505,7 @@ export function collectSafePicks(
         )
       );
       const clearsFloor =
-        m.modelProbability >= minProb &&
+        m.rawProbability >= minProb &&
         m.odds >= leagueMinOdds &&
         m.odds <= config.maxOdds;
       if (!clearsFloor) return false;

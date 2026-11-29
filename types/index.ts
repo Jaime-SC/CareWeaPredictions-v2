@@ -321,7 +321,10 @@ export interface MarketPrediction {
   market: MarketType;
   label: string;
   odds: number;
+  /** Calibrated (lib/probability-calibration): what edge, value, Kelly and the UI use. */
   modelProbability: number;
+  /** Score before calibration: the minProbability floors (0.80–0.92) are on this scale. */
+  rawProbability: number;
   impliedProbability: number;
   edge: number;
   /**

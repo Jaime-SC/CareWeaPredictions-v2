@@ -1311,8 +1311,10 @@ export async function updateTeamProfilesFromSettledMatches(): Promise<{
   );
 
   const { byFixture, byName } = await loadTeamIdMaps();
+  // MatchFixture.leagueId is "unknown" in Neon (all 471 finished rows, 2026-11-29): the default
+  // origin-league filter dropped every row and left profiles at 0–2 matches. Same as snapshots.
   const { eventsByTeam, originLeagueByTeam, matchesUsed } =
-    buildTeamEventsFromFixtures(rows, { byFixture, byName });
+    buildTeamEventsFromFixtures(rows, { byFixture, byName, leagueFilter: false });
 
   let teamsUpserted = 0;
   const teamIds = [...eventsByTeam.keys()];
@@ -1872,45 +1874,6 @@ export async function checkAutomatedManagerChange(
   } catch (err) {
     console.warn(`[team-profiler] coachs team=${teamId} failed:`, err);
     return { updated: false, startDate: null };
-  }
-}
-
-/**
- * Injuries ∩ top scorers → keyAbsencesCount (delegates to injuries-checker).
- */
-export async function fetchKeyAbsencesForFixture(
-  fixtureId: number,
-  teamId: number,
-  teamName = ""
-): Promise<{ count: number; updated: boolean }> {
-  if (
-    !Number.isFinite(fixtureId) ||
-    fixtureId <= 0 ||
-    !Number.isFinite(teamId) ||
-    teamId <= 0
-  ) {
-    return { count: 0, updated: false };
-  }
-  try {
-    const { checkMatchInjuries } = await import("./injuries-checker");
-    // Need opponent id for the checker API; use teamId as both when unknown.
-    const result = await checkMatchInjuries(fixtureId, teamId, teamId, {
-      homeName: teamName,
-      awayName: teamName,
-      persistProfiles: true,
-      allowLive: true,
-    });
-    const count =
-      result.home.teamId === teamId
-        ? result.home.keyAbsencesCount
-        : result.away.keyAbsencesCount;
-    return { count, updated: true };
-  } catch (err) {
-    console.warn(
-      `[team-profiler] key absences fixture=${fixtureId} team=${teamId}:`,
-      err
-    );
-    return { count: 0, updated: false };
   }
 }
 

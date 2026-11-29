@@ -38,30 +38,7 @@ import {
   isFixtureLive,
   isFixtureVoided,
 } from "./match-status";
-import {
-  ALLOWED_LEAGUE_IDS,
-  CLUB_FRIENDLY_LEAGUE_IDS,
-  CONMEBOL_COMPETITION_IDS,
-  CONMEBOL_ELIGIBLE_ORIGIN_LEAGUE_IDS,
-  CONCACAF_ELIGIBLE_ORIGIN_LEAGUE_IDS,
-  CONCACAF_REGIONAL_COMPETITION_IDS,
-  ELITE_DOMESTIC_LEAGUE_IDS,
-  EUROPE_BIG5_LEAGUE_IDS,
-  EUROPE_NATIONAL_CUP_IDS,
-  EUROPE_NATIONAL_CUP_ORIGINS,
-  SA_NATIONAL_CUP_IDS,
-  SA_NATIONAL_CUP_ORIGINS,
-  UEFA_COMPETITION_IDS,
-  bothTeamsInRoster,
-  isAllowedCompetition,
-  isClubFriendlyLeagueId,
-  isConmebolCompetitionId,
-  isConcacafRegionalCompetitionId,
-  isEuropeNationalCupId,
-  isSaNationalCupId,
-  isUefaCompetitionId,
-  parseLeagueId,
-} from "../config/allowed-leagues";
+import { CLUB_FRIENDLY_LEAGUE_IDS, CONMEBOL_COMPETITION_IDS, CONMEBOL_ELIGIBLE_ORIGIN_LEAGUE_IDS, CONCACAF_ELIGIBLE_ORIGIN_LEAGUE_IDS, CONCACAF_REGIONAL_COMPETITION_IDS, ELITE_DOMESTIC_LEAGUE_IDS, EUROPE_BIG5_LEAGUE_IDS, EUROPE_NATIONAL_CUP_IDS, EUROPE_NATIONAL_CUP_ORIGINS, SA_NATIONAL_CUP_IDS, SA_NATIONAL_CUP_ORIGINS, UEFA_COMPETITION_IDS, bothTeamsInRoster, isAllowedCompetition, isClubFriendlyLeagueId, isConmebolCompetitionId, isConcacafRegionalCompetitionId, isEuropeNationalCupId, isSaNationalCupId, isUefaCompetitionId, parseLeagueId } from "../config/allowed-leagues";
 import { CHILE_TIMEZONE, chileDateApiWindow, chileDateOffset, chileDateRange, chileDateString } from "./utils";
 import { seasonFallbackCandidates } from "./utils/season-mapper";
 import { getLeagueDisplayName } from "./utils/league-labels";
@@ -90,10 +67,7 @@ export {
   fetchWithCache,
   buildCacheKey,
   getApiQuota,
-  syncApiQuotaFromHeaders,
-  parseApiFootballQuotaHeaders,
   CACHE_TTL_MINUTES,
-  API_DAILY_QUOTA_LIMIT,
   MAX_API_PAGE,
 } from "./api-cache";
 
@@ -103,12 +77,10 @@ export const LIVE_REQUEST_INTERVAL_MS = 200;
 export const RATE_LIMIT_RETRY_MS = 2_000;
 
 export {
-  ALLOWED_LEAGUE_IDS,
   CONMEBOL_COMPETITION_IDS,
   EUROPE_NATIONAL_CUP_IDS,
   SA_NATIONAL_CUP_IDS,
   UEFA_COMPETITION_IDS,
-  isAllowedLeagueId,
   isClubFriendlyLeagueId,
   isConmebolCompetitionId,
   isConcacafRegionalCompetitionId,
@@ -978,16 +950,6 @@ async function fetchTeamApiFixtures(
   return [];
 }
 
-export async function fetchTeamFixturesWindow(
-  teamId: number,
-  fromYmd: string,
-  toYmd: string,
-  leagueId?: number
-): Promise<NearbyTeamFixture[]> {
-  const rows = await fetchTeamApiFixtures(teamId, fromYmd, toYmd, leagueId);
-  return rows.map(toNearbyFixture);
-}
-
 function isUpcomingMonopolyFixture(item: ApiFixture, nowMs = Date.now()): boolean {
   const short = item.fixture.status?.short;
   if (isFixtureFinished(short) || isFixtureVoided(short) || isFixtureLive(short)) {
@@ -1598,13 +1560,6 @@ async function fetchFromApiFootball(
     conmebolOriginFilteredEmpty,
     concacafOriginFilteredEmpty,
   };
-}
-
-export function getMatchById(
-  matches: Match[],
-  id: string
-): Match | undefined {
-  return matches.find((m) => m.id === id);
 }
 
 type ApiFixtureResult = {

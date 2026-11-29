@@ -524,19 +524,6 @@ export function applyBrierLearningToWeightsAsOf(
 }
 
 /**
- * Full pipeline: load settled picks → Brier factors → model-weights + TeamProfile.
- * Live/cron: prefer runOperationalCalibration (kickoff < asOf).
- */
-export async function runBrierLearning(): Promise<BrierLearningResult> {
-  const asOf = new Date();
-  const rows = await loadSettledPicksForBrier({ kickoffBefore: asOf });
-  const result = applyBrierLearningToWeightsAsOf(rows, asOf, loadModelWeights());
-  await saveModelWeights(result.weights);
-  await persistTeamBrierFactors(result.teams);
-  return result;
-}
-
-/**
  * Offline operational calibration: Brier then ROI tuner, one persist.
  * Train window is strictly kickoff < asOf.
  */

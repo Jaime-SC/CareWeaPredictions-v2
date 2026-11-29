@@ -12,6 +12,7 @@ import {
   clearTimesfmForecastCache,
   peekTimesfmForecastAt,
   primeTimesfmForecastAt,
+  rowToSnapshot,
   type TimesfmForecastSnapshot,
 } from "../lib/timesfm-forecast";
 import type { TeamProfileSnapshot } from "../lib/team-profile-shared";
@@ -311,6 +312,36 @@ assert(
 assert(
   !isValueBet(p, odds, 10, 0.3),
   "bearish form + positive edge → harder threshold can reject"
+);
+
+// ─── 6. Zero corners/cards rows (2026-10-01 artifact) read as missing ───────
+const zeroRow = rowToSnapshot({
+  teamId: 101,
+  asOfDate: new Date("2026-10-01T00:00:00.000Z"),
+  timesfmXgScored: 1.4,
+  timesfmXgConceded: 1.5,
+  timesfmNpxGScored: 1.4,
+  timesfmNpxGConceded: 1.5,
+  timesfmCornersFor: 0,
+  timesfmCornersAgainst: 0,
+  timesfmCardsFor: 0,
+  timesfmCardsAgainst: 0,
+  timesfmFormScore: 0.6,
+});
+assert(
+  zeroRow.timesfmCardsFor == null && zeroRow.timesfmCornersFor == null,
+  "0 corners/cards forecast must be read as missing"
+);
+assert(zeroRow.timesfmXgScored === 1.4, "xG kept when corners/cards are zero");
+const zeroFeatures = buildSecondaryFeaturesForVerify({
+  homeProfile,
+  awayProfile: homeProfile,
+  homeTimesfm: zeroRow,
+  awayTimesfm: { ...zeroRow, teamId: 102 },
+});
+assert(
+  zeroFeatures.timesfm_card_intensity_index === 1,
+  "zeroed TimesFM cards must not collapse card intensity to 0"
 );
 
 console.log("OK verify-timesfm-engine");

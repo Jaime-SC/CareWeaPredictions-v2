@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
+import { requireMutationAuth } from "@/lib/auth";
 import { errorMessage, jsonError } from "@/lib/api-response";
 import { settlePendingTickets } from "@/lib/settlement";
 import { maybeUpdateTeamProfilesAfterSettlement } from "@/lib/team-profiler";
@@ -17,7 +18,10 @@ const NO_STORE_HEADERS = {
  * and void POSTP/CANC/ABD/SUSP/INT as CANCELLED (odds 1.00).
  * Weights calibration is deferred to /api/cron/calibrate.
  */
-export async function POST() {
+// F6: settles tickets and spends API-Football quota; GET too, so a crawler could trigger it. Was open.
+export async function POST(request: NextRequest) {
+  const denied = requireMutationAuth(request);
+  if (denied) return denied;
   try {
     const result = await settlePendingTickets();
     const teamProfiles = await maybeUpdateTeamProfilesAfterSettlement(
@@ -70,6 +74,6 @@ export async function POST() {
   }
 }
 
-export async function GET() {
-  return POST();
+export async function GET(request: NextRequest) {
+  return POST(request);
 }

@@ -5,7 +5,6 @@ import {
 } from "./jugabet-labels";
 
 export {
-  getJugaBetLabel,
   tryGetJugaBetLabel,
   looksLikeJugaBetLabel,
 } from "./jugabet-labels";

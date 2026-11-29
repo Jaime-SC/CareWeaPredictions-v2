@@ -6,6 +6,7 @@ import {
 } from "@/lib/bet-db";
 import { buildReadinessReport } from "@/lib/readiness";
 import { errorMessage, jsonError } from "@/lib/api-response";
+import { requireMutationAuth } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -46,7 +47,10 @@ export async function GET() {
  *   { action: "delete", ticketId }
  *   | { action: "clear" }
  */
+// F6: was open to anyone, and { action: "clear" } deletes every ticket. Same guard as PATCH /api/stats.
 export async function PATCH(request: NextRequest) {
+  const denied = requireMutationAuth(request);
+  if (denied) return denied;
   try {
     const body = await request.json().catch(() => ({}));
 

@@ -307,7 +307,11 @@ const checks = {
   noTruncate: dynamic.status === "OK",
   insufficient: short.status === "INSUFFICIENT_MATCHES",
   insufficientText: short.fillNotice === INSUFFICIENT_MATCHES_MESSAGE,
-  funStill15: funParlay.legs.length === 15,
+  // F5: calibrated p drops the legs without value, so the fun ticket may come out shorter than 15.
+  funStill15:
+    funParlay.legs.length >= 10 &&
+    funParlay.legs.length <= 15 &&
+    funParlay.legs.every((l) => l.modelProbability * l.odds >= 1),
   weekMonday: week.fromYmd === "2026-08-10",
   weekSunday: week.toYmd === "2026-08-16",
   weekSevenDays: week.dates.length === 7,

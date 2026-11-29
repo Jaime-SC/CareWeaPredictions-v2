@@ -76,10 +76,19 @@ def clamp_strictness(v: float) -> float:
     return max(STRICTNESS_MIN, min(STRICTNESS_MAX, v))
 
 
+MIN_SECONDS_BETWEEN_CALLS = 6.5  # API-Football key shared with v1: 10 req/min
+_last_call_at = 0.0
+
+
 def api_get(path: str, params: dict[str, Any], api_key: str) -> dict[str, Any]:
+    global _last_call_at
     headers = {"x-apisports-key": api_key}
     url = f"{API_BASE}/{path.lstrip('/')}"
     for attempt in range(3):
+        wait = _last_call_at + MIN_SECONDS_BETWEEN_CALLS - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        _last_call_at = time.monotonic()
         resp = requests.get(url, headers=headers, params=params, timeout=30)
         if resp.status_code == 429:
             wait = 10 * (attempt + 1)
@@ -196,7 +205,6 @@ def enrich_and_collect(
 
         stats = fetch_fixture_statistics(fixture_id, api_key)
         calls += 1
-        time.sleep(0.25)
 
         if not stats:
             continue
@@ -435,8 +443,9 @@ def main() -> None:
         help="League ID(s); default = all 35 whitelist leagues",
     )
     parser.add_argument("--season", type=int, nargs="+", default=[DEFAULT_SEASON])
-    parser.add_argument("--max-calls", type=int, default=120,
-                        help="Max API-Football statistics calls per run")
+    parser.add_argument("--max-calls", type=int, default=40,
+                        help="Max API-Football calls per run (fixtures + statistics); "
+                             "the daily quota of 100 is shared with v1")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -456,14 +465,24 @@ def main() -> None:
         print("ERROR: DATABASE_URL not set", file=sys.stderr)
         sys.exit(1)
 
+    fixture_calls = len(leagues) * len(args.season)
+    if fixture_calls >= args.max_calls:
+        print(
+            f"ERROR: {fixture_calls} fixtures calls (leagues x seasons) already reach "
+            f"--max-calls={args.max_calls}; pass fewer --league or a higher budget",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     all_fixtures: list[dict[str, Any]] = []
     for league in leagues:
         for season in args.season:
             print(f"\n[fetch] league={league} season={season}", flush=True)
             all_fixtures.extend(fetch_all_fixtures(league, season, api_key))
 
-    print(f"\n[enrich] up to {args.max_calls} statistics calls across {len(all_fixtures)} fixtures", flush=True)
-    bundle = enrich_and_collect(all_fixtures, api_key, args.max_calls)
+    stats_budget = args.max_calls - fixture_calls
+    print(f"\n[enrich] up to {stats_budget} statistics calls across {len(all_fixtures)} fixtures", flush=True)
+    bundle = enrich_and_collect(all_fixtures, api_key, stats_budget)
 
     print(f"\n[aggregate] {len(bundle.matches)} matches with card data", flush=True)
     payload = build_payload(bundle)
