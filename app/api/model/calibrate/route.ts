@@ -46,11 +46,7 @@ export async function POST(request: NextRequest) {
       body?.featureVectors ?? body?.rows ?? body?.trainingExport ?? []
     );
 
-    const result = await recalibrateModel({
-      extraRows,
-      jsonPath:
-        typeof body?.jsonPath === "string" ? body.jsonPath : undefined,
-    });
+    const result = await recalibrateModel({ extraRows });
 
     return NextResponse.json({
       success: true,

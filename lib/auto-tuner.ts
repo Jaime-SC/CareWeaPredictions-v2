@@ -766,13 +766,13 @@ export function normalizeTrainingRows(
     .filter((r): r is HistoricalPickRow => r !== null);
 }
 
-/** Read an exported training JSON file from disk (optional path). */
-export function loadHistoricalDataFromJsonFile(
-  filePath?: string
-): HistoricalPickRow[] {
-  const resolved =
-    filePath ??
-    path.join(process.cwd(), "config", "training-export.json");
+/**
+ * Read the exported training JSON from config/. F6: the path used to come from the request body
+ * (POST /api/model/calibrate could point it at any server file), and a variable path made the
+ * build trace the whole project into the deploy.
+ */
+export function loadHistoricalDataFromJsonFile(): HistoricalPickRow[] {
+  const resolved = path.join(process.cwd(), "config", "training-export.json");
 
   if (!existsSync(resolved)) return [];
 
@@ -806,12 +806,11 @@ export function loadHistoricalDataFromJsonFile(
  */
 export async function recalibrateModel(options?: {
   extraRows?: HistoricalPickRow[] | TrainingFeatureRow[];
-  jsonPath?: string;
   asOf?: Date;
 }): Promise<RecalibrationResult> {
   const asOf = options?.asOf ?? new Date();
   const fromDb = await loadHistoricalDataFromDb({ kickoffBefore: asOf });
-  const fromJson = loadHistoricalDataFromJsonFile(options?.jsonPath);
+  const fromJson = loadHistoricalDataFromJsonFile();
   const extra = normalizeTrainingRows(options?.extraRows ?? []);
   const merged = [...fromDb, ...fromJson, ...extra];
 

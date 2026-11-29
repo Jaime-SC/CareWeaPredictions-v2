@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { errorMessage, jsonError } from "@/lib/api-response";
+import { requireMutationAuth } from "@/lib/auth";
 import {
   searchTeamProfiles,
   updateTeamProfileFlags,
@@ -45,7 +46,10 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST() {
+// F6: POST rebuilds and PATCH edits profiles; both were open.
+export async function POST(request: NextRequest) {
+  const denied = requireMutationAuth(request);
+  if (denied) return denied;
   try {
     const result = await updateTeamProfilesFromSettledMatches();
     const profiles = await searchTeamProfiles("", 300);
@@ -76,6 +80,8 @@ export async function POST() {
 }
 
 export async function PATCH(request: NextRequest) {
+  const denied = requireMutationAuth(request);
+  if (denied) return denied;
   try {
     const body = (await request.json().catch(() => ({}))) as {
       teamId?: number;
