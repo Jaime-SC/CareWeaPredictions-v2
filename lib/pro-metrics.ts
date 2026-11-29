@@ -243,8 +243,7 @@ export function computeClvRate(legs: ClvLeg[]): {
   for (const leg of legs) {
     if (!isValidClvSample(leg)) continue;
     if (Math.abs(leg.takenOdds - leg.closingOdds) < READINESS_THRESHOLDS.clvPushEpsilon) {
-      pushes += 1;
-      misses += 1;
+      pushes += 1; // unchanged line: neither beat nor missed, so it stays out of `compared`
       continue;
     }
     if (beatClosingLine(leg.takenOdds, leg.closingOdds)) beats += 1;

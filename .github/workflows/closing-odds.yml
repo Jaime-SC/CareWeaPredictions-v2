@@ -1,0 +1,22 @@
+name: closing-odds
+
+# F7: Vercel Hobby only runs daily crons, and the closing line has to be taken near kickoff.
+# Calls /api/cron/closing-odds on the v2 (BASE_URL) with the CRON_SECRET bearer.
+# Spends one API-Football /odds call per page per fixture with a PENDING pick in the next 40 min.
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: "*/30 * * * *" # activated in F7 step 5, after the v1 is off
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Capture closing odds
+        env:
+          BASE_URL: ${{ secrets.BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          test -n "$BASE_URL" && test -n "$CRON_SECRET"
+          curl --fail-with-body -sS -X POST -H "Authorization: Bearer $CRON_SECRET" "${BASE_URL%/}/api/cron/closing-odds"

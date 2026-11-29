@@ -32,6 +32,7 @@ import {
 import { warmTimesfmForecastsForMatches } from "@/lib/timesfm-forecast";
 import type { Match } from "@/lib/types";
 import { chileDateOffset, chileDateString } from "@/lib/utils";
+import { requireMutationAuth } from "@/lib/auth";
 import {
   getWeeklyDateRange,
   INSUFFICIENT_MATCHES_MESSAGE,
@@ -59,6 +60,8 @@ async function withAutomatedTeamProfiles(matches: Match[]): Promise<Match[]> {
  * Opt-in: multiDay=true expands through +FUN_MAX_DAYS_AHEAD.
  */
 export async function POST(request: NextRequest) {
+  const denied = requireMutationAuth(request);
+  if (denied) return denied;
   const body = await request.json().catch(() => ({}));
   return buildAutoParlayResponse(
     body?.strategyMode,
@@ -70,6 +73,8 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
+  const denied = requireMutationAuth(request);
+  if (denied) return denied;
   const strategyMode = request.nextUrl.searchParams.get("strategyMode");
   const date = request.nextUrl.searchParams.get("date");
   const multiDay =

@@ -54,10 +54,10 @@ assert(
     !settleApi.includes("maybeRecalibrateAfterSettlement"),
   "POST /api/settle must not calibrate weights"
 );
+// F7: calibrate is out for good (F5: its Brier factors miss the optimism; calibration lives in code).
 assert(
-  vercel.includes("/api/cron/calibrate") &&
-    vercel.includes("/api/cron/profile-snapshots"),
-  "vercel.json must schedule calibrate + profile-snapshots"
+  !vercel.includes("/api/cron/calibrate"),
+  "vercel.json must not schedule cron/calibrate"
 );
 
 const warmFn = profiler.slice(

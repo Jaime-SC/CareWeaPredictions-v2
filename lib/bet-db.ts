@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import {
   modeFromStrategy,
@@ -195,6 +196,17 @@ function ticketFingerprint(
 }
 
 /** Existing individual (Segura) ticket for this fixture+market, any status. */
+/**
+ * AccumulatorTicket.singleKey for a Segura single: the same fixture + market rule as
+ * findExistingIndividualTicketId, as a value the unique index can enforce across instances.
+ */
+export function singleTicketKey(leg: RecordBetLegInput, date: string): string {
+  const apiFixtureId = parseFixtureId(leg.matchId);
+  if (apiFixtureId > 0) return `${apiFixtureId}:${leg.market}`;
+  const { homeTeam, awayTeam } = splitMatchLabel(leg.matchLabel);
+  return `${date}|${homeTeam}|${awayTeam}:${leg.market}`;
+}
+
 async function findExistingIndividualTicketId(
   leg: RecordBetLegInput,
   date: string
@@ -307,16 +319,28 @@ export async function recordBet(input: RecordBetInput) {
     return { ticketId: keep.id, duplicate: false as const };
   }
 
-  const ticket = await prisma.accumulatorTicket.create({
-    data: {
-      date,
-      mode: String(mode),
-      stakeCLP,
-      totalOdds: input.totalOdds,
-      payoutCLP,
-      status: "PENDING",
-    },
-  });
+  const singleKey = !isCombinada && String(mode) === "Segura" ? singleTicketKey(input.legs[0], date) : null;
+  let ticket: { id: string };
+  try {
+    ticket = await prisma.accumulatorTicket.create({
+      data: {
+        date,
+        mode: String(mode),
+        stakeCLP,
+        totalOdds: input.totalOdds,
+        payoutCLP,
+        status: "PENDING",
+        singleKey,
+      },
+    });
+  } catch (err) {
+    // Another instance inserted the same single between the read above and this insert.
+    if (singleKey && err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      const existing = await prisma.accumulatorTicket.findUnique({ where: { singleKey }, select: { id: true } });
+      if (existing) return { ticketId: existing.id, duplicate: true as const };
+    }
+    throw err;
+  }
 
   try {
     await attachLegsToTicket(ticket.id, input.legs);

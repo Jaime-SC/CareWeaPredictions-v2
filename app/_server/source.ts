@@ -5,6 +5,7 @@ import { type AlgorithmHealthReport, buildAlgorithmHealthReport } from "@/lib/al
 import { debitBankrollTotal, getOrCreateBankroll, refundBankrollTotal } from "@/lib/bankroll-db";
 import { listSafeHistoryForDate, listTicketsAsHistory, recordBet, type RecordBetInput } from "@/lib/bet-db";
 import { prisma } from "@/lib/db";
+import { env } from "@/lib/env";
 import { type HistoryBet, parseFixtureId } from "@/lib/history-tracker";
 import { FINISHED_STATUSES } from "@/lib/match-status";
 import type { ReadinessReport } from "@/lib/pro-metrics";
@@ -53,7 +54,9 @@ const neon: DataSource = {
     const params = new URLSearchParams({ safeOnly: "true", date });
     if (leagueIds) params.set("leagueIds", leagueIds);
     else if (countries) params.set("countries", countries);
-    const res = await predictGET(new NextRequest(`http://localhost/api/predict?${params}`));
+    // predict is bearer-guarded (F7: it spends API-Football quota); this call runs on the server only.
+    const headers = env.CRON_SECRET ? { authorization: `Bearer ${env.CRON_SECRET}` } : undefined;
+    const res = await predictGET(new NextRequest(`http://localhost/api/predict?${params}`, { headers }));
     const body = (await res.json()) as { success?: boolean; error?: string; safePicks?: SafePickItem[]; predictions?: MatchPrediction[] };
     if (!res.ok || !body.success) throw new Error(body.error ?? `predict ${res.status}`);
     const predictions = body.predictions ?? [];

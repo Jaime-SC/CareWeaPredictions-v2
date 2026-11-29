@@ -68,6 +68,8 @@ model AccumulatorTicket {
   payoutCLP Float
   /// PENDING | WON | LOST | VOID
   status    String   @default("PENDING")
+  /// Segura singles only: "<apiFixtureId>:<market>" (or date|label:market). Unique across instances; NULL otherwise.
+  singleKey String?  @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

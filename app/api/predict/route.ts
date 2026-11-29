@@ -32,6 +32,7 @@ import {
 import { warmTimesfmForecastsForMatches } from "@/lib/timesfm-forecast";
 import type { MatchPrediction, SafePickItem } from "@/lib/types";
 import { chileDateString } from "@/lib/utils";
+import { requireMutationAuth } from "@/lib/auth";
 
 /** PIT warm: TeamProfile snapshots + TimesFM + H2H via applyPredictionContexts. */
 async function withExternalEnrichment(
@@ -73,6 +74,8 @@ type PredictSuccessBody = {
  * Optional: &refresh=1 to bypass the computed-payload cache.
  */
 export async function GET(request: NextRequest) {
+  const denied = requireMutationAuth(request);
+  if (denied) return denied;
   try {
   await hydrateModelWeightsFromDb();
   const { searchParams } = new URL(request.url);
@@ -211,6 +214,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = requireMutationAuth(request);
+  if (denied) return denied;
   try {
     await hydrateModelWeightsFromDb();
     const body = await request.json().catch(() => ({}));

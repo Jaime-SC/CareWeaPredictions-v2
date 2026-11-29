@@ -81,10 +81,10 @@ assert(isValidClvSample(validBeat) === true, "CLV sample in window");
 assert(isValidClvSample(tooEarly) === false, "CLV sample outside window");
 
 const clv = computeClvRate([validBeat, unchanged, tooEarly]);
-assert(clv.compared === 2, `CLV compared ${clv.compared}`);
+assert(clv.compared === 1, `CLV compared ${clv.compared} (pushes excluded)`);
 assert(clv.beats === 1, `CLV beats ${clv.beats}`);
 assert(clv.pushes === 1, `CLV pushes ${clv.pushes}`);
-assert(clv.rate != null && Math.abs(clv.rate - 0.5) < 1e-9, `CLV rate ${clv.rate}`);
+assert(clv.rate != null && Math.abs(clv.rate - 1) < 1e-9, `CLV rate ${clv.rate}`);
 
 const kelly = computeFractionalKelly({
   bankroll: 1_000_000,

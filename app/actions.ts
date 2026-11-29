@@ -34,9 +34,9 @@ const BetInput = z.object({
 export type BetInput = z.infer<typeof BetInput>;
 
 /**
- * Same fixture + market being registered right now. recordBet's duplicate check is a read before the insert and the
- * table has no unique index, so two tabs submitting at once could both debit and both insert.
- * shortcut: per server instance only; across serverless instances it needs a unique index (a migration: ask first).
+ * Same fixture + market being registered right now, on this instance: the second submit is refused before it debits.
+ * Across instances, AccumulatorTicket.singleKey (unique index) makes the second insert a duplicate, and the stake
+ * goes back below.
  */
 const inFlight = new Set<string>();
 

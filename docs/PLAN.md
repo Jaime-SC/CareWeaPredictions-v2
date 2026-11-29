@@ -230,10 +230,19 @@ Los workflows nuevos quedan con `workflow_dispatch`; el `schedule` va comentado 
 - [x] Podar `lib/` de módulos solo-cliente del v1 que la v2 no usa
 
 ### F7 — Despliegue y corte
-- [ ] Proyecto Vercel nuevo apuntando a la v2, variables de entorno (Neon, API-Football, CRON_SECRET)
-- [ ] **Antes** de activar los crons de la v2, desactivar los del v1 (evitar doble liquidación)
-- [ ] Verificación en producción: predicciones, liquidación, bankroll
-- [ ] Archivar o marcar como legacy el repo v1
+**Reglas del corte:** cada acción en Vercel, GitHub, Neon o el repo v1 lleva un sí de Jaime en el chat. Nunca dos
+liquidadores activos a la vez. Los secretos los carga Jaime en los paneles. **Vercel Hobby** (confirmado 2026-11-29):
+crons a lo más diarios y con hasta 59 min de desfase, `maxDuration` ≤ 300 s, una región (`gru1`, junto a Neon `sa-east-1`).
+- [x] 0. F1–F6 fusionadas a `main` (PR #6, merge commit; #1–#5 quedan fusionadas), CI verde, rama `f7-cutover`
+- [x] 1. Código previo al deploy: `vercel.json` sin crons (`cron/calibrate` fuera para siempre), bearer en predict,
+  parlay, matches y results, rutas `cron/warm-predict` y `cron/closing-odds` listas sin activar, migración
+  `singleKey` aplicada (aprobada)
+- [ ] 2. Proyecto Vercel nuevo para la v2, variables de entorno, región `gru1`, primer deploy sin crons
+- [ ] 3. Verificación en producción sin crons
+- [ ] 4. Apagar crons y workflows del v1 (**antes** de activar los de la v2) y decidir su deploy
+- [ ] 5. Activar crons de la v2 y workflows de GitHub (cuota diaria cubierta)
+- [ ] 6. Verificación con crons activos (24–48 h): liquidación sin duplicar, bankroll quieto, filas nuevas
+- [ ] 7. Repo v1 legacy y archivado, sección Repo actualizada, plan de rollback en la Bitácora
 
 ### F8 — Apps nativas (Tauri 2)
 - [ ] Instalar Rust, Tauri CLI, Android SDK + NDK
