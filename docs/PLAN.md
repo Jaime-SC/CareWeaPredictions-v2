@@ -51,7 +51,8 @@ predicción) y la misma base de datos **Neon PostgreSQL** con todo el historial.
 | Validación de respuestas en el cliente | **zod** (ya instalada) | F2: el header valida `/api/bankroll` y `/api/quota` antes de mostrar nada |
 | PWA | **`app/manifest.ts` nativo de Next**, sin service worker | **F2: Serwist descartado, sin modo offline.** Chromium ya no exige service worker para instalar (`beforeinstallprompt` dispara sin él). Picks, cuotas y bankroll son datos vivos: mostrarlos cacheados sin conexión podría llevar a apostar con información vieja. Se revisa solo si aparece un caso de uso real |
 | App nativa | **Tauri 2** (Windows .msi + Android .apk) en F8 | Requiere instalar Rust + Android SDK/NDK |
-| Tests e2e | **Playwright** (`@playwright/test`) proyectos Desktop Edge + Pixel 7 | Agente: `@playwright/cli` con skills |
+| Tests e2e | **Playwright** (`@playwright/test`) proyectos Desktop Edge + Pixel 7 | Agente: `@playwright/cli` con skills. F6: Chromium empaquetado con el viewport y UA de Edge (mismo motor Blink), contra un build de producción con fixtures |
+| Accesibilidad automática | **`@axe-core/playwright`** (F6, devDependency) | Nada instalado la cubría: `axe-core` venía suelto como dependencia transitiva, sin integración con Playwright. Lighthouse no corre `label-content-name-mismatch` |
 | Mapa del código | **Graphify** (`graphifyy`, skill de proyecto) | Para navegar el backend sin re-leer todo |
 | Calidad de diseño | **Impeccable** (`npx impeccable`, skill) | `PRODUCT.md`, `DESIGN.md`, `impeccable detect` en CI |
 | Disciplina de código | **Ponytail** (plugin `ponytail@ponytail`) | `/ponytail-audit` al cierre de cada fase |
@@ -220,12 +221,13 @@ Los workflows nuevos quedan con `workflow_dispatch`; el `schedule` va comentado 
 - [x] Corregir el optimismo en código, medido out-of-sample; documentar resultados aquí
 - [x] Perfiles de equipo: arreglo en `team-profiler` y reconstrucción (con aprobación)
 
-### F6 — Calidad y limpieza
-- [ ] Suite Playwright completa (smoke + flujos) en CI
-- [ ] Accesibilidad: teclado, foco visible, lector de pantalla, contraste (tabla de arriba)
-- [ ] Rendimiento: Lighthouse móvil ≥ 90 en Performance y Accesibilidad
-- [ ] `/impeccable audit` y `/ponytail-audit` sobre todo el repo
-- [ ] Podar `lib/` de módulos solo-cliente del v1 que la v2 no usa
+### F6 — Calidad y limpieza ✅
+**Rama apilada** `f6-quality` sobre `f5-model-quality` (PR de F1 a F5 abiertas).
+- [x] Suite Playwright completa (smoke + flujos) en CI
+- [x] Accesibilidad: teclado, foco visible, lector de pantalla (árbol accesible; NVDA y TalkBack quedan para Jaime), contraste (tabla de arriba)
+- [x] Rendimiento: Lighthouse móvil ≥ 90 en Performance y Accesibilidad
+- [x] `/impeccable audit` y `/ponytail-audit` sobre todo el repo
+- [x] Podar `lib/` de módulos solo-cliente del v1 que la v2 no usa
 
 ### F7 — Despliegue y corte
 - [ ] Proyecto Vercel nuevo apuntando a la v2, variables de entorno (Neon, API-Football, CRON_SECRET)
@@ -728,3 +730,206 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
 - **Cierre:** `tsc` y `lint` limpios (0 errores; los 17 warnings son previos), `npm run build` bien,
   `npm run verify` 41/41 y Playwright 85 pasan (1 omitido a propósito). `/ponytail-audit`: 5 hallazgos; el 1 (picks con cuota estimada) quedó resuelto y el resto está en
   pendientes arriba. `graphify update .` hecho.
+
+### 2026-11-29 — F6 cerrada
+- **Rama apilada:** `f6-quality` sale de `f5-model-quality`, porque las PR de F1 a F5 siguen abiertas. La PR va a `main` e
+  incluye F1 a F5 hasta que esas se fusionen.
+- **Sin escrituras en Neon ni consultas a API-Football.** Toda medición (Playwright, axe, Lighthouse, `impeccable detect`)
+  corrió con los fixtures de `e2e/data.ts`, con `DATABASE_URL` y `DIRECT_URL` a `127.0.0.1:9` y claves falsas.
+- **Build local con fixtures (aprobado por Jaime en el chat antes de tocar la guarda):**
+  - `E2E_BUILD=1 next build` hace que `next.config.ts` inyecte la constante `E2E_BUILD` en el bundle, compile a
+    `.next-e2e` (nunca la carpeta que se despliega) y **falle si ve `VERCEL`**. En runtime, `dataSource()` además exige
+    `E2E_FIXTURES=1` y que no exista `VERCEL`.
+  - Un build normal inyecta `E2E_BUILD=""`: la rama de fixtures se elimina al compilar. Comprobado: `"e2e scenario"`
+    aparece 0 veces en `.next/` y 2 en `.next-e2e/`. La acción de registrar usa la misma fuente simulada.
+  - `instrumentation.ts` ya no purga la caché de la BD cuando `E2E_FIXTURES=1` (antes lo intentaba contra la URL falsa).
+  - Para medir a mano: `E2E_BUILD=1 npx next build`, después `E2E_BUILD=1 E2E_FIXTURES=1 DATABASE_URL=… npx next start -p 3200`.
+    **Detener el servidor antes de recompilar:** un `next start` vivo sirve HTML viejo que apunta a chunks borrados
+    (sin JS, TBT falso). Pasó una vez y esa medición se descartó.
+- **CI y Playwright:**
+  - **Proyectos:** Chromium empaquetado con el viewport y UA de `Desktop Edge` y `Pixel 7`. Se descartó `msedge` en el
+    runner: es el mismo motor Blink, instalarlo alarga el job y Lighthouse ya mide con Edge real.
+  - **La suite corre contra `next build` + `next start`** (el `webServer` compila el build con fixtures). Se fueron los
+    60 s por test de F3: timeout por defecto de 30 s, y el test `slow` (20 s de espera) usa `test.slow()`. La suite
+    completa tarda 1,7 min en local (antes, 2,3 min o más sobre `next dev`).
+  - Reporte HTML como artifact en cada corrida no cancelada (`playwright-report/` + `test-results/`, 14 días).
+    `retries: 1` solo en CI.
+  - **Tests nuevos:**
+    - `smoke.spec.ts`: las 6 vistas × 2 temas × 2 viewports, con `h1`, sin errores de consola y axe;
+    - `/lab` da 404 en producción;
+    - `keyboard.spec.ts`;
+    - orden de tablas y enlace equipo → picks;
+    - el test `slow` falla ante un `TimeoutError` o un error de transición.
+  - **Se borró `lab.spec.ts`:** `/lab` es solo de desarrollo y la suite mide lo que se despliega.
+  - **Resultado:** 120 pasan, 2 omitidos a propósito, sin dependencia de orden (`fullyParallel`):
+    - "stake mayor que 0" en el teléfono: la rueda solo ofrece montos positivos;
+    - "la rueda responde a las flechas" en escritorio: escritorio escribe el stake.
+  - **Flaky arreglado:** "segundo envío bloqueado". En producción la acción termina antes del tercer clic y el botón
+    ya no está. Ahora el tercer intento se hace en un solo paso dentro de la página (un botón deshabilitado lo ignora),
+    `actions` sigue exigiendo un envío y el test pasa 16 de 16 repetido.
+- **Accesibilidad:**
+  - **axe** (`@axe-core/playwright`, nueva en la tabla) con wcag2a/aa, 21a/aa y 22aa: **0 serious/critical** en todas las
+    rutas, ambos temas y ambos viewports. El escaneo se repite hasta 8 s, porque Motion mantiene los fundidos de
+    opacidad con movimiento reducido y una sola pasada podía caer a mitad de uno.
+  - **Corregido por axe:**
+    - el detalle de la isla en `card-foreground/50` no pasaba AA en claro; ahora es `muted-foreground`;
+    - el `aria-label` del logo y el de la píldora de avisos no contenían el texto visible (WCAG 2.5.3).
+  - **Teclado:** el recorrido manual quedó como test, así no depende de repetirlo a mano. En cada ruta y en ambos temas:
+    - Tab de principio a fin: primero "Saltar al contenido", después header → contenido → Dock/barra, y Shift+Tab
+      vuelve igual;
+    - anillo de foco visible en cada parada;
+    - Enter en "Saltar al contenido" lleva al contenido;
+    - Escape cierra la hoja y el foco vuelve al botón que la abrió;
+    - las flechas mueven la rueda.
+  - **Dos bugs reales que encontró el test de teclado:**
+    - **La lista de avisos nunca mostraba foco:** en Tailwind v4, `outline-none` fija `--tw-outline-style: none` y
+      anula `focus-visible:outline-2`. Se corrigió con `outline-solid` y offset hacia adentro.
+    - **Al cerrar la hoja el foco caía en `body`:** la hoja no tiene `DialogTrigger`, así que Radix no tenía adónde
+      volver. Ahora se guarda el elemento que la abrió.
+  - **Lector de pantalla:** NVDA y TalkBack no se pudieron correr en esta sesión. Se revisó el árbol accesible
+    (`ariaSnapshot`) de Inicio, Stats y Salud en Pixel 7:
+    - las cifras de Number Flow se leen como texto (`+$7.500`, `72,3%`);
+    - los gráficos llevan `aria-hidden`, con su tabla (`caption`) o un resumen sr-only;
+    - los anillos son `img` con "40 de 30 cierres";
+    - el bankroll y la cuota son `status`, y `aria-current` lo prueba `shell.spec`.
+    - **Corregidos:** "CórnersHeurístico" se leía pegado y el yield usaba `-` donde la ventaja usa `−`.
+    - **Pendiente para Jaime:** una pasada real con NVDA y con TalkBack.
+  - **Contraste:** `verify-contrast` cubre los tokens. Se revisaron los colores fijos de los componentes vendorizados:
+    - el date pill y el vidrio del tooltip pasaron de zinc a tokens;
+    - se borraron la demo de la isla (zinc) y los colores de muestra de la Activity Card (no se usaban);
+    - quedan `#000` en máscaras CSS (solo alfa) y los defaults de Border Beam y Grid, que siempre se sobrescriben.
+  - **Etiquetas visibles del Dock: siguen descartadas.** No hay datos de uso para volver a evaluarlas (la app no
+    registra analítica). El Dock tiene nombre accesible y muestra la etiqueta al pasar el mouse y al enfocar; la barra móvil muestra la palabra.
+  - **cramped-padding del pick del día: resuelto.** Era un envoltorio con borde y sin padding alrededor del bloque con
+    padding. Ahora es un solo elemento y se ve igual.
+- **Rendimiento (Lighthouse 13.6 móvil por defecto, Edge 158 vía `--port`, una instancia precalentada, mediana de 3):**
+  - **Hallazgo de medición:** con Edge lanzado en frío, 2 de cada 3 corridas meten una tarea "Unattributable" de
+    1–2,8 s en el hilo principal, sin eventos hijos. Infla el TBT a 1,3–3 s y la nota baja a 70–75. Con Chromium
+    (92–94) y con Edge precalentado no aparece, así que es ruido de Edge, no de la app.
+
+    | Ruta | Antes (Perf · TBT · JS) | Después | Accesibilidad |
+    |---|---|---|---|
+    | `/` | 91 · 383 ms · 350 KB | **98** · 151 ms · 277 KB | 100 → 100 |
+    | `/historial` | 90 · 408 ms · 385 KB | **98** · 154 ms · 311 KB | 100 → 100 |
+    | `/stats` | 89 · 432 ms · 391 KB | **96** · 234 ms · 317 KB | 100 → 100 |
+    | `/salud` | 88 · 478 ms · 374 KB | **97** · 191 ms · 300 KB | 100 → 100 |
+    | `/equipos` | 96 · 217 ms · 319 KB | **99** · 104 ms · 245 KB | 100 → 100 |
+    | `/equipos?equipo=2323` | — | **99** · 93 ms · 245 KB | 100 |
+
+    LCP 0,9–1,0 s y CLS 0,002 en todas, antes y después. El "antes" es el mismo árbol con zod completo, el único cambio
+    de rendimiento. La primera medición "con equipo" de F6 usaba `?equipo=Colo-Colo`, que es la lista: el parámetro es
+    el id.
+  - **Lo que movió la aguja:** el chunk de 90 KB que bajaba en cada ruta era **zod v4 completo con todos sus locales**,
+    que el header usaba para validar `/api/bankroll` y `/api/quota`. Ahora usa `zod/mini` (misma librería, otro
+    entry point) y bajan unos 73 KB por ruta. `app/actions.ts` sigue con zod completo: corre en el servidor.
+  - **Revisado sin cambios:**
+    - **Fuentes:** `next/font` ya hace el subset latin, `display: swap` y el preload, y el LCP es de 0,9 s.
+    - **d3 de Bklit:** ya viene separado por ruta (Inicio y Equipos no lo cargan).
+    - **Imágenes:** no hay; los íconos son SVG de Lucide.
+    - **CLS de los esqueletos:** 0,002.
+  - **TimeoutError del View Transition: confirmado que no aparece.** El test `slow` carga Inicio con 20 s de espera y
+    sale a Historial mientras calcula, en ambos proyectos y sobre el build de producción. Falla si hay un error de
+    consola con `TimeoutError` o `transition`, y pasa.
+  - **Warning de build arreglado:** `loadHistoricalDataFromJsonFile` recibía la ruta del archivo desde el body de
+    `POST /api/model/calibrate`. Con eso se podía leer cualquier archivo del servidor, y la ruta variable hacía que
+    Turbopack trazara **todo el proyecto** dentro del deploy. Ahora lee solo `config/training-export.json`, y el build
+    queda sin warnings.
+- **`/impeccable audit`** (informe en `.impeccable/audit/`, fuera del repo):
+  - **Nota:** 20/20 tras las correcciones de arriba (3 P1, 2 P2).
+  - **P3 aceptados:** 13 px en chips densos (isla, badge, botón sm) y `#000` en máscaras.
+  - **`impeccable detect`:** solo la `marquee` aceptada, en 7 vistas × 390 y 1440, y 0 hallazgos en las fuentes salvo
+    esos advisory.
+- **Pendientes de F4:**
+  - **Orden de tablas por columna: resuelto.** Stats y Salud ordenan por `?orden=columna` o `?orden=columna-asc`:
+    - con `aria-sort`, y funciona antes de hidratar;
+    - en Stats se combina con el periodo;
+    - una URL editada vuelve a ordenar por muestra.
+  - **Enlace equipo → picks: resuelto.** "Ver picks de {liga}" lleva a `/?liga=<id>` cuando Inicio puede filtrar por esa
+    liga.
+  - **Ticks "$5 K" frente a "$20 k": resuelto.** Los datos `es` de ICU escriben "K" con 4 dígitos y "k" con 5 o 6.
+    `components/format.ts` trae `clpCompact` (una sola mayúscula, signo menos real), y `signedPct` pasa a usar `−`
+    como `pp` y `signedClp`. Los dos tienen casos en `verify-analytics`.
+  - **Filtro de periodo en Salud: descartado.**
+    - `buildAlgorithmHealthReport()` no recibe fechas y lee todo `Prediction`: filtrar exige tocar el backend.
+    - Las métricas de Salud se juzgan por muestra (30 y 300), y una ventana de 30 días nunca la alcanza.
+    - El cambio de régimen ya se maneja con `--from` en la calibración (F5).
+- **`/ponytail-audit`** (carga supuesta: un usuario y crawlers sobre un deploy público):
+  - **Corregido (bugs reales, con `verify-route-auth` offline en `npm run verify`).** Cinco rutas escribían sin auth:
+    - **`PATCH /api/stats/summary { action: "clear" }` borraba todas las apuestas;**
+    - `POST /api/bets/sync-outcomes` escribía resultados enviados por quien llamara;
+    - `POST` y `PATCH /api/teams/profiles`;
+    - `POST` y `GET /api/settle`, que liquida y gasta cuota de API-Football, también con el GET de un crawler.
+
+    Todas usan `requireMutationAuth`, igual que `/api/stats`. La UI de la v2 no llama ninguna. El v1 tiene su propia
+    copia y no cambia.
+  - **Corregido:** la ruta de archivo desde el body (arriba).
+  - **Para F7:**
+    - `GET`/`POST /api/predict`, `/api/parlay`, `/api/matches` y `POST /api/results` siguen públicos y gastan cuota de
+      API-Football (100 por día). La UI lee predict en proceso, no por HTTP: en el corte, cerrarlos con bearer o un
+      límite.
+    - Registrar una apuesta descuenta el bankroll y después guarda el ticket, sin transacción (Neon HTTP). Un crash
+      entre los dos pasos deja el stake descontado sin ticket; los errores normales sí devuelven el stake.
+    - `instrumentation.ts` corre dos `DELETE` de caché en cada arranque en frío de cada instancia. Son idempotentes y
+      baratos; se aceptan.
+- **`/ponytail-debt`** (17 `shortcut:` y `ponytail:`): ninguno se resolvió en F6.
+  - **Dependen de F7:**
+    - el candado de `app/actions.ts` por instancia, que necesita un índice único (migración, pedir aprobación);
+    - la pausa fija del código de escritura, que basta con un código largo y aleatorio (anotado en el checklist).
+  - **Necesita tocar el backend:** `source.ts` ve una caída de Neon como "ningún equipo".
+  - **Decisiones del modelo** (F6 no cambia el modelo): la temperatura ajustada solo con picks y las independencias
+    Poisson de friction, phase2 y parlay. También los heurísticos de secundarios y TimesFM sin GPU, y los
+    `upsert` evitados por Neon HTTP.
+- **Lint:** 0 errores y 0 warnings (había 17).
+  - **7 por la convención `_`:** `argsIgnorePattern`, `varsIgnorePattern` e `ignoreRestSiblings` para valores
+    descartados a propósito (`_op`, `_Input`, `_exit`, `_settledCount`, `_currency`).
+  - **5 `exhaustive-deps` de Bklit:** se apagan junto a las otras reglas de vendorizados. Sus efectos dependen de
+    valores derivados a propósito, y "arreglarlos" relanza las animaciones de entrada.
+  - **5 eran código muerto y se borraron:**
+    - `draw` en `fixture-context`;
+    - `cachedMtimeMs` y `statSync` en `model-weights`;
+    - el reexport `ALLOWED_LEAGUE_IDS`;
+    - un import y una variable en dos scripts.
+- **Poda (lista aprobada por Jaime en el chat; knip vía npx con `scripts/**` y `e2e/**` como entradas, más grep y
+  graphify).** Sale −1.635 líneas en `lib/`, `config/` y `types/`, y unas 1.800 en total con la demo de la isla y
+  `EmptyScreen`.
+  - **Archivos borrados:** `lib/monopoly-roster.ts` y `types/leagues.ts`.
+  - **Exports borrados** (definiciones o reexports muertos, en 5 vueltas hasta que no quedó nada huérfano):
+    - historial del v1 en localStorage: `loadBets`, `saveBets`, `addBetFromParlay`, `addBetFromSinglePick`,
+      `updateBetStatus`, `replaceBets`, `mergeLocalWithDbTickets`, `remapLocalBetId`, `deleteBetById`,
+      `clearHistory`, `unsyncedLocalBets`, `historyTicketFingerprint`, `findExisting*`,
+      `collectRegisteredIndividualPickKeys`, `individualPickKey`, `isLotteryBet`, `countSettledByStrategy`,
+      `compute{Summary,BankrollSeries,MarketBreakdown,StrategyBreakdown,LeagueBreakdown}`, `formatSignedCLP`,
+      `countLegHits`, `timeframeFromStrategy`;
+    - liquidación del lado del cliente en `result-checker`: `updatePendingBets`, `applyFixture*`,
+      `collectPending*`, `formatLegMatchStatus`;
+    - `lib/utils`: `formatCLP`, `formatOdds`, `formatPercent`, `formatKickoff`, `parseStakeCLP`, `formatStakeInput`;
+    - `bet-db`: `recordBetFromParlay`, `recordSafePicks`, `updateTicketStatusInDb`;
+    - más unos 40 sueltos en `api-football`, `context-engine`, `poisson`, `referee-engine`, `tuning-config`,
+      `value-finder`, `filters`, `phase2-markets`, `season-mapper`, `builder-modes` y otros.
+  - **`/api/parlay` se queda:** quitarla no libera ningún módulo (todo lo que usa lo comparte con predict), y el v1
+    podría llamar esa URL.
+  - **Dependencias:** sale `@types/ws`. Los otros hallazgos de depcheck son falsos positivos: `tw-animate-css` y
+    `shadcn` se importan desde CSS, y `tailwindcss` y `@tailwindcss/postcss` desde postcss.
+- **Cierre:**
+  - `tsc` 0 errores, `lint` 0 errores y 0 warnings, `npm run build` sin warnings, `npm run verify` 42/42;
+  - Playwright 120 pasan y 2 omitidos a propósito, en local;
+  - CI en la PR;
+  - `graphify update .` hecho.
+- **Checklist para F7:**
+  - **Variables en Vercel (v2):** `DATABASE_URL` y `DIRECT_URL` (Neon), `FOOTBALL_API_KEY`, `CRON_SECRET` y
+    `APP_WRITE_PASSCODE` (largo y aleatorio: la pausa no es un límite de intentos). Opcionales: `FOOTBALL_DATA_API_KEY`
+    (backtest) y `API_FOOTBALL_DAILY_LIMIT`. **Nunca `E2E_BUILD` ni `E2E_FIXTURES`:** el build falla con `E2E_BUILD`
+    en Vercel, y en runtime `VERCEL` bloquea los fixtures.
+  - **Secrets de GitHub para los workflows** (`timesfm-forecast`, `ingest-referees`, `ingest-advanced-stats`):
+    `DATABASE_URL`, `FOOTBALL_API_KEY`, `CRON_SECRET` y `BASE_URL` (hoy apunta al v1; cambiarlo a la v2 en el corte).
+  - **Crons:** `vercel.json` de la v2 **ya declara** `cron/settle` (`0 */2 * * *`, que no se admite en Hobby),
+    `cron/profile-snapshots` y `cron/calibrate`. Hacer en orden:
+    1. Apagar los crons del v1 antes del primer deploy de la v2.
+    2. Sacar `cron/calibrate` (F5: el Brier no ve el sesgo).
+    3. Ajustar el horario de settle al plan.
+    4. Decidir el precalentamiento de predict (F4).
+    5. Decidir la captura de cierre para el CLV (F5).
+  - **Rutas públicas que gastan cuota:** predict, parlay, matches y results (arriba).
+  - **Migración a proponer:** índice único por fecha, partido y mercado en el ticket, para el candado entre instancias.
+  - **Verificar en producción:** que Inicio, Stats, Salud y Equipos lean Neon, que registrar descuente y guarde, que
+    `PATCH /api/stats/summary` responda 401 sin bearer y que `/lab` dé 404.

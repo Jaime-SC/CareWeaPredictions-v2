@@ -41,36 +41,6 @@ const OVER_S = 0.6;
 // More than three laps would just be a solid ring.
 const MAX_LAPS = 3;
 
-const SAMPLE_ACTIVITIES: ActivityData[] = [
-  {
-    label: "MOVE",
-    color: "#FF2D55",
-    colorEnd: "#FF6B8B",
-    size: 200,
-    current: 479,
-    target: 800,
-    unit: "CAL",
-  },
-  {
-    label: "EXERCISE",
-    color: "#A3F900",
-    colorEnd: "#C5FF4D",
-    size: 160,
-    current: 42,
-    target: 30,
-    unit: "MIN",
-  },
-  {
-    label: "STAND",
-    color: "#04C7DD",
-    colorEnd: "#4DDFED",
-    size: 120,
-    current: 6,
-    target: 12,
-    unit: "HR",
-  },
-];
-
 /** Progress in laps (1 = goal), capped so a huge value stays legible. */
 const ratioOf = (data: ActivityData) =>
   data.target > 0
@@ -425,14 +395,14 @@ function DetailedActivityInfo({
 export default function AppleActivityCard({
   title = "Activity Rings",
   titleAs = "h2",
-  activities = SAMPLE_ACTIVITIES,
+  activities,
   className,
 }: {
   title?: string;
   /** Heading level for the title, to fit the page outline. */
   titleAs?: "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
   /** Rings, outermost first. Defaults to sample data. */
-  activities?: ActivityData[];
+  activities: ActivityData[];
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);

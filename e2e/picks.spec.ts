@@ -137,9 +137,9 @@ test("register with the keyboard only, and a second submit is blocked", async ({
   await thumb.focus();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter"); // the double submit
-  // A third try, fired at once: on a production build the first submit may already be done and the button gone.
-  const again = sheet.getByRole("button", { name: /Registrar sin deslizar|Registrando/ });
-  if (await again.count()) await again.dispatchEvent("click");
+  // A third try, in one step inside the page: on a production build the first submit may already be done and
+  // the button gone. A disabled button ignores .click(), like a real tap; an enabled one would show up in `actions`.
+  await sheet.evaluate((el) => [...el.querySelectorAll("button")].find((b) => /Registrar sin deslizar|Registrando/.test(b.textContent ?? ""))?.click());
 
   await expect(sheet.getByText("Registrada · pendiente")).toBeVisible();
   await expect(page.getByRole("banner")).toContainText(`Bankroll${clp(BANKROLL - stake)}`);
