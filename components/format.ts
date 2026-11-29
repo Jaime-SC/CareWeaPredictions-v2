@@ -7,6 +7,13 @@ export const CLP = { style: "currency", currency: "CLP", maximumFractionDigits: 
 
 export const clp = new Intl.NumberFormat("es-CL", CLP);
 
+/** "+$2.000" / "−$4.000" (true minus sign) / "$0". */
+export const signedClp = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${clp.format(Math.abs(n))}`;
+
+/** Percentage points, for the gap between two probabilities: "+3,6 pp" (true minus sign). */
+const pp1 = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 1 });
+export const pp = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${pp1.format(Math.abs(v * 100))} pp`;
+
 export const pct = new Intl.NumberFormat("es-CL", { style: "percent", maximumFractionDigits: 1 });
 export const signedPct = new Intl.NumberFormat("es-CL", { style: "percent", maximumFractionDigits: 1, signDisplay: "always" });
 /** Odds always with two decimals, "1,85": they line up in tabular columns. */

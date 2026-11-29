@@ -3,9 +3,10 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { dataSource } from "@/app/_server/source";
+import { pnlPoints, profit } from "@/components/analytics/metrics";
 import { EmptyState } from "@/components/empty-screen";
 import { ErrorState } from "@/components/error-state";
-import { civilDay, clp, kickoffAt, odds as oddsFmt, pct } from "@/components/format";
+import { civilDay, clp, kickoffAt, odds as oddsFmt, pct, signedClp } from "@/components/format";
 import { PnlChart } from "@/components/history/pnl-chart";
 import { StatusBadge } from "@/components/status-badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -15,9 +16,6 @@ import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Historial" };
 
-/** What a ticket did to the bankroll. Pending tickets have not done anything yet. */
-const profit = (t: HistoryBet) => (t.status === "won" ? t.potentialReturn - t.stakeCLP : t.status === "lost" ? -t.stakeCLP : 0);
-const signedClp = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${clp.format(Math.abs(n))}`;
 
 export default function Page() {
   return (
@@ -57,11 +55,7 @@ async function History() {
   const staked = settled.reduce((acc, t) => acc + (t.status === "void" ? 0 : t.stakeCLP), 0);
   const pending = tickets.length - settled.length;
 
-  // One point per settled day, oldest first: the running P&L.
-  const byDay = new Map<string, number>();
-  for (const t of [...settled].sort((a, b) => a.date.localeCompare(b.date))) byDay.set(t.date, (byDay.get(t.date) ?? 0) + profit(t));
-  let running = 0;
-  const points = [...byDay].map(([date, delta]) => ({ date, pnl: (running += delta) }));
+  const points = pnlPoints(settled);
 
   // listTicketsAsHistory already sorts newest first.
   const days = Map.groupBy(tickets, (t) => t.date);

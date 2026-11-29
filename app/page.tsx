@@ -64,16 +64,24 @@ async function Picks({ filters }: { filters: Filters }) {
 
   if (day.picks.length === 0) {
     const filtered = !!(filters.pais || filters.liga);
+    const dates = dateOptions();
+    const next = dates[dates.findIndex((d) => d.value === filters.fecha) + 1];
     return (
       <EmptyState
         className="mt-8"
         empty="Sin picks seguros"
         note={filtered ? "Ningún partido con estos filtros llega a la probabilidad mínima." : "Ningún partido de este día llega a la probabilidad mínima. El bankroll se queda quieto."}
       >
-        {filtered && (
-          <Link href={filters.fecha === dateOptions()[0].value ? "/" : `/?fecha=${filters.fecha}`} className={buttonVariants({ variant: "outline", className: "mt-5 h-11 px-5" })}>
+        {filtered ? (
+          <Link href={filters.fecha === dates[0].value ? "/" : `/?fecha=${filters.fecha}`} className={buttonVariants({ variant: "outline", className: "mt-5 h-11 px-5" })}>
             Quitar filtros
           </Link>
+        ) : (
+          next && (
+            <Link href={`/?fecha=${next.value}`} className={buttonVariants({ variant: "outline", className: "mt-5 h-11 px-5" })}>
+              {next.label === "Mañana" ? "Ver mañana" : `Ver ${next.label}`}
+            </Link>
+          )
         )}
       </EmptyState>
     );

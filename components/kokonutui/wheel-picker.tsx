@@ -179,7 +179,8 @@ export default function WheelPicker({
       {/* The selection band, shared by every column. */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-2 top-1/2 -translate-y-1/2 rounded-lg bg-muted"
+        // CareWea: on the white light-mode card bg-muted alone barely shows; the inset ring draws the band's edge.
+        className="pointer-events-none absolute inset-x-2 top-1/2 -translate-y-1/2 rounded-lg bg-muted ring-1 ring-border ring-inset"
         style={{ height: ITEM_HEIGHT }}
       />
       {/* Hairline ticks either side of the band, like a ruler's pointer. */}

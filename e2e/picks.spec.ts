@@ -204,3 +204,57 @@ test("without a bankroll the sheet warns instead of silently dropping the 2 % ch
   await expect(sheet).toContainText("Sin bankroll: no se puede calcular el 2 %");
   await expect(sheet.getByRole("button", { name: "Reintentar" })).toBeVisible();
 });
+
+// F3 follow-ups closed in F4.
+
+test("the sheet shows the pick's context and reads the bankroll's own risk cap", async ({ page, isMobile }) => {
+  await page.route("**/api/bankroll", (r) => r.fulfill({ json: { success: true, settings: { totalBankroll: BANKROLL, maxRiskSingle: 0.05 } } }));
+  await grantWrites(page);
+  const sheet = await openSheet(page);
+  await expect(sheet.getByRole("meter", { name: "Probabilidad del modelo frente a la cuota" })).toHaveAttribute("aria-valuetext", /implica/);
+  await expect(sheet).toContainText("Value +11");
+  await expect(sheet).toContainText("tope 5 % del bankroll");
+  if (!isMobile) {
+    await sheet.getByLabel("Stake (CLP)").fill("20000"); // 3,9 %: over the default 2 %, under this row's 5 %
+    await expect(sheet).not.toContainText("Sobre el");
+  }
+});
+
+test("pick of the day explains why it leads, and Value and Kelly in place", async ({ page }) => {
+  await page.goto("/");
+  const help = pickOfTheDay(page).getByText("Por qué este pick y cómo leerlo");
+  await help.click();
+  await expect(pickOfTheDay(page)).toContainText("más probabilidad según el modelo, no el de más value");
+  await expect(pickOfTheDay(page)).toContainText("Kelly");
+});
+
+test("a pick without real odds is marked, gets no CTA weight and no Kelly stake", async ({ page }) => {
+  await grantWrites(page);
+  await page.goto("/");
+  const row = page.getByRole("listitem").filter({ hasText: "Huachipato vs Everton" });
+  await expect(row).toContainText("Cuota estimada");
+  await expect(row).not.toContainText("Value +");
+  await expect(row.getByRole("button", { name: /Registrar apuesta/ })).toHaveAttribute("data-variant", "ghost");
+  await row.getByRole("button", { name: /Registrar apuesta/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("Sin cuota real: Kelly no aplica.");
+});
+
+test("a slow first load says the day is being calculated", async ({ page }) => {
+  await useScenario(page, "slow");
+  await page.goto("/", { waitUntil: "commit" }); // "load" only fires once the stream is done
+  await expect(page.getByRole("status").filter({ hasText: "Calculando el día" })).toBeVisible({ timeout: 18_000 }); // hydration + 4 s, slower under parallel load
+  await expect(pickOfTheDay(page)).toBeVisible({ timeout: 40_000 });
+});
+
+test("an empty day offers the next one; the ticker pause is a real button", async ({ page }) => {
+  await useScenario(page, "empty");
+  await page.goto("/");
+  await page.getByRole("link", { name: "Ver mañana" }).click();
+  await expect(page).toHaveURL(/\?fecha=\d{4}-\d{2}-\d{2}$/);
+  await useScenario(page, "ok");
+  await page.goto("/");
+  const pause = page.getByRole("button", { name: "Pausar cinta" });
+  await expect(pause).toHaveAttribute("data-variant", "outline");
+  await pause.click();
+  await expect(page.getByRole("button", { name: "Reanudar cinta" })).toHaveAttribute("aria-pressed", "true");
+});

@@ -51,6 +51,9 @@ const pairs: Pair[] = [
     [s, "card", 4.5],
     [s, `${s}@tint`, 4.5],
   ]),
+  // F4: the inset "muestra insuficiente" strip sets body text on the pending tint.
+  ["foreground", "pending@tint", 4.5],
+  ["muted-foreground", "pending@tint", 4.5],
 ];
 
 let failed = 0;
@@ -58,7 +61,7 @@ for (const [name, t] of Object.entries(themes)) {
   console.log(`\n${name}`);
   for (const [fg, bg, min] of pairs) {
     const fgHex = t[fg];
-    const bgHex = bg.endsWith("@tint") ? mix(t[fg], t.card, 0.14) : t[bg];
+    const bgHex = bg.endsWith("@tint") ? mix(t[bg.slice(0, -5)], t.card, 0.14) : t[bg];
     if (!fgHex || !bgHex) throw new Error(`${name}: token --${fg} or --${bg} has no hex value`);
     const r = ratio(fgHex, bgHex);
     const ok = r >= min;

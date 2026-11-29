@@ -4,9 +4,13 @@ import { useEffect, useSyncExternalStore } from "react";
 import { z } from "zod";
 
 // Trust boundary: the API answers { success: false, error } on failure, so anything off-shape is an error.
-const Bankroll = z.object({ success: z.literal(true), settings: z.object({ totalBankroll: z.number() }) });
+// maxRiskSingle is the per-bet cap (0.02 = 2 %); out of range or missing means "use the default".
+const Bankroll = z.object({
+  success: z.literal(true),
+  settings: z.object({ totalBankroll: z.number(), maxRiskSingle: z.number().gt(0).lte(1).optional().catch(undefined) }),
+});
 
-export type BankrollState = { state: "loading" } | { state: "ok"; total: number } | { state: "error" };
+export type BankrollState = { state: "loading" } | { state: "ok"; total: number; maxRisk?: number } | { state: "error" };
 
 /** One bankroll for the whole page: the header shows it, the bet sheet reads it and sets it after a debit. */
 let current: BankrollState = { state: "loading" };
@@ -27,15 +31,15 @@ export function reloadBankroll() {
     .then((r) => r.json())
     .then((json) => {
       const parsed = Bankroll.safeParse(json);
-      if (mine === seq) emit(parsed.success ? { state: "ok", total: parsed.data.settings.totalBankroll } : { state: "error" });
+      if (mine === seq) emit(parsed.success ? { state: "ok", total: parsed.data.settings.totalBankroll, maxRisk: parsed.data.settings.maxRiskSingle } : { state: "error" });
     })
     .catch(() => mine === seq && emit({ state: "error" }));
 }
 
-/** The server already returns the new total after a debit or refund: no second GET. */
+/** The server already returns the new total after a debit or refund: no second GET. The cap doesn't change. */
 export function setBankroll(total: number) {
   seq++;
-  emit({ state: "ok", total });
+  emit({ state: "ok", total, maxRisk: current.state === "ok" ? current.maxRisk : undefined });
 }
 
 const subscribe = (fn: () => void) => {

@@ -4,9 +4,11 @@ import Link from "next/link";
 import { createContext, use, useId, useRef, useState } from "react";
 import { type BetInput, recordSafeBet, type RecordResult, unlockWrites } from "@/app/actions";
 import type { SafePick } from "@/app/_server/source";
-import { clp, odds as oddsFmt } from "@/components/format";
+import { clp, odds as oddsFmt, signedPct } from "@/components/format";
 import SlideToConfirm from "@/components/kokonutui/slide-to-confirm";
 import WheelPicker from "@/components/kokonutui/wheel-picker";
+import { expectedValue, fairOdds } from "@/components/picks/pick-math";
+import { ProbabilityBar } from "@/components/probability-bar";
 import { reloadBankroll, setBankroll, useBankroll } from "@/components/shell/bankroll-store";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -14,13 +16,9 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { DEFAULT_BANKROLL_SETTINGS } from "@/lib/bankroll-settings";
 import { calculateSingleStake } from "@/lib/stake-engine";
 
-// shortcut: the 2 % cap is the default maxRiskSingle; the header store only knows the total. Read the row's setting when F4 shows it.
-const MAX_RISK = DEFAULT_BANKROLL_SETTINGS.maxRiskSingle;
 const STEPS = [500, 1000, 2000, 3000, 5000, 7500, 10_000, 15_000, 20_000, 30_000, 50_000];
 /** Without a bankroll there is no 2 % to check against: the wheel stops here. */
 const UNKNOWN_BANKROLL_CAP = 5000;
-/** Expected return at these odds: model × odds − 1. At or below 0 the model sees no value. */
-const expectedValue = (p: SafePick) => p.modelProbability * p.odds - 1;
 
 const RegisterContext = createContext<(pick: SafePick) => void>(() => {});
 
@@ -55,8 +53,8 @@ export function RegisterProvider({ date, unlocked, pickCount, children }: { date
 
 export function RegisterButton({ pick, primary = false }: { pick: SafePick; primary?: boolean }) {
   const open = use(RegisterContext);
-  // The UI brakes before it pushes: a pick without value never gets the red CTA.
-  const noValue = expectedValue(pick) <= 0;
+  // The UI brakes before it pushes: a pick without value (or without real odds to have value against) never gets the red CTA.
+  const noValue = expectedValue(pick) <= 0 || fairOdds(pick);
   return (
     <Button className="h-11 px-5" variant={noValue ? "ghost" : primary ? "default" : "outline"} onClick={() => open(pick)} aria-label={`Registrar apuesta: ${pick.marketLabel}, ${pick.matchLabel}`}>
       Registrar apuesta
@@ -81,7 +79,11 @@ function BetSheet({
 }) {
   const bankroll = useBankroll();
   const total = bankroll.state === "ok" ? bankroll.total : null;
-  const suggestion = total === null ? null : calculateSingleStake(total, pick.modelProbability, pick.odds, { pickCount }).amountCLP;
+  // The bankroll row's own cap (GET /api/bankroll); the default only while it hasn't loaded or is off-shape.
+  const maxRisk = (bankroll.state === "ok" && bankroll.maxRisk) || DEFAULT_BANKROLL_SETTINGS.maxRiskSingle;
+  const capLabel = `${new Intl.NumberFormat("es-CL", { maximumFractionDigits: 1 }).format(maxRisk * 100)} %`; // "2 %", as the copy writes it
+  // Estimated odds come from the model itself: Kelly would size a bet on an edge that is not there.
+  const suggestion = total === null ? null : fairOdds(pick) ? 0 : calculateSingleStake(total, pick.modelProbability, pick.odds, { pickCount, maxRiskSingle: maxRisk }).amountCLP;
   const [unlocked, setUnlocked] = useState(initiallyUnlocked);
   const [chosen, setChosen] = useState<number | null>(null);
   // Frozen while sending and after: the new bankroll would otherwise move the suggestion under it.
@@ -95,7 +97,7 @@ function BetSheet({
 
   const invalid = !Number.isInteger(stake) || stake <= 0;
   const short = total !== null && stake > total;
-  const risky = total !== null && stake > total * MAX_RISK;
+  const risky = total !== null && stake > total * maxRisk;
   const blocked = invalid || short || phase !== "idle";
 
   // Rejecting sends the slide's thumb back to the start.
@@ -148,14 +150,23 @@ function BetSheet({
 
   return (
     <>
-      <DialogTitle className="pr-8 text-xl font-semibold">Registrar apuesta</DialogTitle>
-      <DialogDescription className="mt-1">
+      <DialogTitle className="pr-8 font-display text-display-sm leading-none uppercase">Registrar apuesta</DialogTitle>
+      <DialogDescription className="mt-2">
         {pick.marketLabel} · {pick.matchLabel}
       </DialogDescription>
-      {expectedValue(pick) <= 0 && !result && (
-        <StatusBadge kind="risk" className="mt-3">
-          Sin value: Kelly sugiere no apostar
-        </StatusBadge>
+      {!result && (
+        <>
+          <ProbabilityBar compact model={pick.modelProbability} odds={pick.odds} className="mt-4" />
+          <p className="mt-3 flex flex-wrap gap-2">
+            {fairOdds(pick) ? (
+              <StatusBadge kind="void">Cuota estimada: sin value real</StatusBadge>
+            ) : expectedValue(pick) <= 0 ? (
+              <StatusBadge kind="risk">Sin value: Kelly sugiere no apostar</StatusBadge>
+            ) : (
+              <StatusBadge kind="value">Value {signedPct.format(expectedValue(pick))}</StatusBadge>
+            )}
+          </p>
+        </>
       )}
 
       {result ? (
@@ -220,16 +231,17 @@ function BetSheet({
                 <p>
                   {suggestion > 0 ? (
                     <>
-                      Sugerido <span className="font-mono text-foreground tabular-nums">{clp.format(suggestion)}</span> (Kelly 25 %, tope 2 % del bankroll)
+                      Sugerido <span className="font-mono text-foreground tabular-nums">{clp.format(suggestion)}</span> (Kelly 25 %, tope {capLabel} del bankroll).
+                      Kelly calcula el stake según la ventaja; se apuesta un cuarto de lo que pide para aguantar las rachas.
                     </>
                   ) : (
-                    "Sin value esperado: Kelly sugiere no apostar."
+                    fairOdds(pick) ? "Sin cuota real: Kelly no aplica." : "Sin value esperado: Kelly sugiere no apostar."
                   )}
                 </p>
               )}
               {bankroll.state === "error" && (
                 <p className="flex flex-wrap items-center gap-2">
-                  <StatusBadge kind="risk">Sin bankroll: no se puede calcular el 2 %</StatusBadge>
+                  <StatusBadge kind="risk">Sin bankroll: no se puede calcular el {capLabel}</StatusBadge>
                   <button type="button" onClick={reloadBankroll} className="underline underline-offset-2">
                     Reintentar
                   </button>
@@ -237,7 +249,7 @@ function BetSheet({
               )}
               {invalid && <p className="text-risk">El stake debe ser un monto entero mayor a 0.</p>}
               {short && <p className="text-risk">El bankroll no alcanza para ese stake.</p>}
-              {risky && !short && <StatusBadge kind="risk">Sobre el 2 % del bankroll</StatusBadge>}
+              {risky && !short && <StatusBadge kind="risk">Sobre el {capLabel} del bankroll</StatusBadge>}
             </div>
           </div>
 

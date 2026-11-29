@@ -33,8 +33,9 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  // scroll-padding: a focused control scrolled into view never lands under the bottom bar or the Dock (WCAG 2.4.11).
   return (
-    <html lang="es" suppressHydrationWarning className={`${display.variable} ${sans.variable} ${mono.variable}`}>
+    <html lang="es" suppressHydrationWarning className={`scroll-pb-24 md:scroll-pb-28 ${display.variable} ${sans.variable} ${mono.variable}`}>
       <body className="min-h-dvh">
         {/* Chromium can fire beforeinstallprompt before React hydrates: keep the event for <InstallPrompt>. */}
         <script

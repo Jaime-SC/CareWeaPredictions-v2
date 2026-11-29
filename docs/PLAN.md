@@ -197,11 +197,13 @@ al cliente. Backend (`app/api/**`, `lib/**`, `prisma/**`) sin cambios.
 - [x] Estados vacíos, carga (skeleton animado) y error en cada pantalla
 - [x] Playwright e2e de cada flujo en ambos dispositivos
 
-### F4 — Analítica
-- [ ] **Stats** (`/api/stats`, `/api/stats/summary`): ROI, yield, hit rate con gráficos Bklit
-- [ ] **Salud del modelo** (`/api/analytics/health`): CLV, calibración, drawdown, anillos de readiness
-- [ ] **Equipos** (`/api/teams/profiles`): perfiles, forma, splits local/visita
-- [ ] Rendimiento por **tipo de mercado** (base para F5)
+### F4 — Analítica ✅
+- [x] **Stats** (`/api/stats`, `/api/stats/summary`): ROI, yield, hit rate con gráficos Bklit
+- [x] **Salud del modelo** (`/api/analytics/health`): CLV, calibración, drawdown, anillos de readiness
+- [x] **Equipos** (`/api/teams/profiles`): perfiles, forma, splits local/visita
+- [x] Rendimiento por **tipo de mercado** (base para F5)
+- [x] Pendientes de F3: cerrados o descartados con su porqué (ver Bitácora)
+- [x] Estados (vacío, carga, error, muestra insuficiente), gráficos accesibles y Playwright en ambos dispositivos
 
 ### F5 — Datos frescos y calidad del modelo
 - [ ] Workflow programado para `timesfm_forecast.py` (último dato en Neon: 2026-10-01)
@@ -431,3 +433,131 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   - Mostrar el flag `POISSON_FAIR_ODDS` cuando un pick no tenga cuota real, porque en ese caso el value no significa
     nada.
   - Evaluar precalentar la caché de predict con un cron antes de que Jaime abra la app.
+
+### 2026-11-28 — F4 cerrada
+- **Rama apilada:** `f4-analytics` sale de `f3-core-screens`, porque las PR de F1, F2 y F3 siguen abiertas. La PR va a
+  `main` e incluye F1 a F3 hasta que esas se fusionen.
+- **Solo lectura. Backend sin cambios** (`app/api/**`, `lib/**`, `prisma/**` intactos). Ningún botón, acción ni server
+  action llega a `PATCH /api/stats` (borra apuestas), a `POST` ni a `PATCH /api/teams/profiles` (reconstruye o edita perfiles).
+- **Origen de los datos** (todo pasa por `app/_server/source.ts`, con `connection()` en cada pantalla y escenarios en `e2e/data.ts`):
+  - **Stats:** `lib/bet-db.listTicketsAsHistory` (los mismos tickets de `GET /api/stats`, sin el `trainingExport` pesado
+    del summary) más el bankroll de `lib/bankroll-db.getOrCreateBankroll` (lo mismo que `GET /api/bankroll`). Las
+    métricas salen de `components/analytics/metrics.ts`, con las reglas de `lib/stats`: las pendientes y las nulas no
+    cuentan. Lo prueba `scripts/verify-analytics.ts` (en `npm run verify`, 40/40).
+    - **Yield** = ganancia ÷ apostado. **ROI sobre bankroll** = ganancia ÷ bankroll actual. **Acierto** = ganadas ÷ liquidadas.
+    - **Por mercado:** por selección, no por ticket. El stake de una combinada del v1 se reparte entre sus selecciones,
+      como hace `buildStatsSummary` por liga.
+    - **Periodo** en la URL (`?periodo=7|30|90`, "Todo" por defecto).
+  - **Salud:** `lib/algorithm-health.buildAlgorithmHealthReport` más `lib/readiness.buildReadinessReport(bankroll real)`,
+    igual que `GET /api/analytics/health?bankroll=`. Las frases de cada métrica son propias: las del backend tenían tono
+    de venta.
+  - **Equipos:** `lib/team-profiler.searchTeamProfiles(q, 300)`, igual que `GET /api/teams/profiles`. La **forma reciente**
+    son los últimos 5 `MatchFixture` terminados del equipo (lectura Prisma en `source.ts`), la misma tabla con la que se
+    arman los perfiles. `shortcut:` la lib devuelve `[]` si Neon falla, así que una caída se ve como "ningún equipo";
+    mostrar el error exige tocar el backend.
+- **Pantallas:**
+  - **Stats:** ganancia neta, yield, ROI y acierto con Number Flow, cada uno con su n al lado. La curva de ganancia
+    acumulada (Line Chart, reutiliza `PnlChart`). El Bar Chart y la tabla por mercado muestran acierto contra implícita,
+    ventaja en pp, yield, muestra y la marca **Heurístico** en córners, tarjetas y goles de un equipo +1,5.
+  - **Salud:** el veredicto va primero ("1 de 6 criterios pasan. Mantén el stake conservador."). Después vienen los
+    anillos de la Apple Activity Card y el valor de cada uno al lado:
+    - CLV: cierres comparados frente a 30;
+    - Yield: liquidadas frente a 300;
+    - Calibración: selecciones frente a 300.
+    Siguen la calibración por mercado (gráfico solo con los que tienen 8 o más selecciones, tabla con todos) y la lista
+    de los 6 criterios. **Un solo vocabulario:** bajo la muestra que pide cada métrica dice "Sin muestra suficiente",
+    nunca "No pasa".
+  - **Equipos:** búsqueda con debounce en `?q=` (también funciona con Enter antes de hidratar) y equipo en `?equipo=`.
+    En móvil va la lista y después el detalle, con "Todos los equipos"; desde `md`, lado a lado. El detalle trae la
+    forma (G/E/P con letra, palabra y tinte), los splits local/visita, más de 2,5, y córners y tarjetas si existen.
+  - **Estados en las tres:** vacío (`EmptyState`), carga (`AnalyticsSkeleton` con la forma del contenido), error con
+    Reintentar y **muestra insuficiente** como estado propio (`SampleState`: "3 de 30 liquidadas", con barra de
+    progreso). Bajo 30 liquidadas las cifras de Stats van atenuadas.
+  - **Gráficos accesibles:** gráfico con `aria-hidden` y la misma información en tabla con `<caption>` o en un resumen
+    sr-only. Ejes en es-CL. Barras neutras en dos luminancias con el valor escrito encima. En móvil, el gráfico de barras
+    se desplaza en horizontal en vez de pisar las etiquetas.
+- **Muestra por mercado con datos reales (entrada para F5).** Neon, 2026-11-28: 541 tickets liquidados, yield −12,1 %,
+  ROI sobre bankroll −47,9 %, acierto 66,5 %.
+  - **Suficiente (≥ 30 selecciones):**
+    - Goles más/menos: 402, ventaja +0,1 pp, yield +4 %;
+    - Doble oportunidad: 158, −9 pp, −34 %;
+    - Goles del 1.er tiempo: 58 + 23 + 1 (los `ht_*` quedaron sueltos en esa lectura; ya se agrupan).
+  - **Cerca:** Ambos marcan 29, 1X2 25, Goles de un equipo +1,5 (heurístico) 25.
+  - **Insuficiente:** Marca un equipo 6, Córners 4 (heurístico, 25 % de acierto contra 57 % implícito), Empate no apuesta 1.
+    Tarjetas no tiene selecciones liquidadas.
+  - **Calibración:** el modelo es **optimista en todos los mercados con muestra**: predice 91,5 % de media y acierta 71 %
+    (+20,5 pp). Más de 1,5: +17 pp con n 236. Local o empate: +23 pp con n 135.
+  - **CLV:** 7,1 % (6 de 85). **Drawdown:** 57,7 % del bankroll actual. Pasa 1 de 6 criterios (la muestra).
+  - **Perfiles de equipo desactualizados:** ninguno pasa de 2 partidos analizados, aunque `MatchFixture` ya tiene 5 o más
+    partidos terminados por equipo (Atlético-MG: 2 en el perfil, 5 en la forma). Hoy todos los equipos muestran
+    "Muestra insuficiente".
+- **Pendientes de F3:**
+  - **Hoja de registro: resuelto.** Trae el contexto del pick (`ProbabilityBar` compacta con modelo e implícita, y el
+    badge de value) y el título en Big Shoulders mayúsculas.
+  - **Por qué es el pick del día, y ayuda de Value y Kelly: resuelto.** Un `<details>` en el héroe: "es el de más
+    probabilidad, no el de más value", más qué es Value y qué es Kelly. Kelly también se explica en la hoja.
+  - **"Calculando el día…": resuelto.** `SlowNotice` dentro del esqueleto de Inicio, a los 4 s, en una región `status`.
+  - **TimeoutError del View Transition: mitigado, sin verificar.** `app/template.tsx` anima solo la entrada y la salida
+    (`default="none" enter="page" exit="page"`): resolver un Suspense dentro de la página ya no es un "update" animado.
+    No se pudo reproducir el error en Playwright con ninguno de los dos templates, así que **no hay test**. Hay que
+    confirmarlo en la próxima carga larga real.
+  - **`POISSON_FAIR_ODDS`: resuelto.** El badge dice "Cuota estimada", el botón no lleva peso de CTA, y la hoja dice "Sin
+    cuota real: Kelly no aplica" y no sugiere stake.
+  - **Tope de riesgo: resuelto.** El store del header lee `maxRiskSingle` de `GET /api/bankroll` (zod; fuera de rango o
+    ausente, cae al 2 % por defecto) y se quitó el `shortcut:` de `register.tsx`. No se editan ajustes.
+  - **Ajustes menores:**
+    - **Dock que tapa "Más picks": resuelto en parte.** `scroll-padding-bottom` en `<html>` para que un control
+      enfocado no quede bajo el Dock ni bajo la barra (WCAG 2.4.11). Que un dock flotante tape contenido en reposo es
+      propio del patrón.
+    - **"Pausar cinta": resuelto.** Botón outline con ícono Pausa/Reproducir y `aria-pressed`.
+    - **Banda del Wheel Picker en tema claro: resuelto.** Lleva un `ring` inset de borde.
+    - **"Ver mañana" en el vacío de Inicio: resuelto.** Ofrece el día siguiente.
+    - **ArrowDown en la rueda: descartado.** La rueda es `role="spinbutton"`, y según ARIA APG la flecha abajo baja el
+      valor. Invertirla rompería lo que espera un lector de pantalla.
+  - **Precalentar la caché de predict: evaluado, no activado** (los crons se tocan en F7).
+    - **Propuesta:** un cron diario a las 21:00 de Chile que llame `GET /api/predict?safeOnly=true&date=<mañana>`. Una
+      fecha futura se cachea 720 min (`CACHE_TTL_MINUTES.FUTURE`), así que dura hasta las 09:00 del día siguiente. El
+      día actual se cachea solo 30 min, por eso no sirve calentarlo de madrugada.
+    - **Límites:** solo calienta la vista sin filtros (la clave incluye país y liga). El primer cálculo tarda unos
+      4 min, más que el `maxDuration` de 60 s de los crons actuales, así que necesita `maxDuration` de 300 o más.
+      Consume consultas de API-Football del mismo día.
+- **Playwright** (83 pasan y 1 se omite a propósito, el de F3):
+  - **Por pantalla:** datos, vacío, error con recuperación y muestra insuficiente (`thin`).
+  - **URL y Atrás:** periodo en la URL con Atrás; búsqueda con debounce en `?q=` y equipo en la URL con Atrás; lista y
+    detalle en móvil frente a lado a lado.
+  - **Pendientes de F3:** cada uno tiene su test. Hay escenario `slow` (picks a los 20 s) y un pick con
+    `POISSON_FAIR_ODDS` en los fixtures.
+- **Calidad:**
+  - **`impeccable detect`:** 0 hallazgos en las fuentes y en `/stats`, `/salud` y `/equipos` a 390×844 y a 1440×900.
+    Los `nested-cards` y `straggler` de un equipo con muestra corta quedaron resueltos (SampleState en franja, texto con
+    `text-pretty`). En Inicio quedan la `marquee` ya aceptada y un `cramped-padding` en la tarjeta del pick del día,
+    probablemente un falso positivo del `<details>` cerrado.
+  - **`/impeccable critique`** (dos evaluaciones aisladas): **29/40**. Se corrigieron:
+    - **P1:** tablas y eje cortados en móvil;
+    - **P1:** veredictos contradictorios entre 30 y 300;
+    - **P2:** falta la columna de ventaja;
+    - **P2:** el veredicto de Salud quedaba enterrado;
+    - **P3:** cifras sin atenuar con muestra corta;
+    - y detalles: "PJ" visible, copy del drawdown, `pending@tint` agregado a `verify-contrast`.
+  - **Quedan para F6:** orden de tablas por columna, filtro de periodo en Salud, enlace equipo → picks, y los ticks
+    "$5 K" frente a "$20 k" del eje compacto.
+  - **`/ponytail-audit`:** se arreglaron el stake de Kelly sugerido para picks sin cuota real, el equipo no encontrado
+    por enlace, el `maxLength` de la búsqueda y un formateador por llamada.
+- **Verificación con Neon real (solo lectura, aprobada, sin registrar apuestas):** se abrieron `/stats`, `/salud` y
+  `/equipos`; el servidor registró solo GET.
+  - **Incidente:** `preview_start` abrió `/` al arrancar, y sus `HEAD /` renderizaron Inicio. El motor intentó leer
+    partidos (`API PLAN LIMIT … fixtures_date_2026-11-27, Falling back to Poisson`). Es la misma lectura de Inicio
+    aprobada en F3, que puede escribir la caché de predict y gastar consultas de API-Football. **Para la próxima:**
+    `launch.json` solo acepta el origen (siempre abre `/`), así que contra Neon real hay que arrancar `next dev` sin la
+    vista previa y abrir directo la ruta que se va a revisar.
+- **Nota de entorno:** Turbopack en dev guardó en caché un CSS viejo y no vio clases nuevas de un archivo reescrito. Se
+  resolvió borrando `.next/dev`.
+- **Pendientes para F5:**
+  - **Recalibrar el modelo:** +20,5 pp de optimismo, con muestra suficiente en Goles más/menos, Doble oportunidad y Goles
+    del 1.er tiempo. Doble oportunidad pierde −9 pp contra lo implícito.
+  - **Reconstruir los perfiles de equipo:** están en 1 o 2 partidos. Es `POST /api/teams/profiles` o el cron
+    `profile-snapshots`, y es escritura: pedir aprobación.
+  - **Córners y tarjetas:** sin muestra para validarlos, así que siguen marcados como heurísticos.
+  - **CLV:** 7,1 % con 85 comparaciones. Revisar si se toma la cuota tarde o si el snapshot de cierre está bien.
+  - **Cron de precalentamiento:** propuesta arriba, se activa en F7.
+

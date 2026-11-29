@@ -1,5 +1,6 @@
 "use client";
 
+import { Pause, Play } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -9,7 +10,9 @@ export function TickerPause({ children }: { children: React.ReactNode }) {
   return (
     <div className={paused ? "[&_.animate-marquee]:[animation-play-state:paused]" : undefined}>
       {children}
-      <Button className="mt-2" variant="ghost" size="sm" aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
+      {/* Outlined with an icon: as a ghost it read as a caption, not as a control. */}
+      <Button className="mt-3 h-11 px-4" variant="outline" aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
+        {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
         {paused ? "Reanudar cinta" : "Pausar cinta"}
       </Button>
     </div>
