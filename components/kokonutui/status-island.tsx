@@ -401,7 +401,7 @@ export function StatusIsland({
                   <motion.ul
                     animate={{ opacity: 1, filter: "blur(0px)" }}
                     aria-label="Avisos"
-                    className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3.5 px-4 py-3.5 outline-none"
+                    className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3.5 rounded-[20px] px-4 py-3.5 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
                     initial={{ opacity: 0, filter: "blur(4px)" }}
                     key="list"
                     layout="position"

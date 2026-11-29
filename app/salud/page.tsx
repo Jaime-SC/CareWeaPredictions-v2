@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { dataSource, type HealthData } from "@/app/_server/source";
 import { CompareBars } from "@/components/analytics/compare-bars";
 import { MIN_SAMPLE, RELIABLE_SAMPLE } from "@/components/analytics/metrics";
-import { AnalyticsSkeleton, SampleState, SectionHead } from "@/components/analytics/ui";
+import { AnalyticsSkeleton, parseSort, SampleState, SectionHead, type Sort, SortHeader, sortParam, sortRows } from "@/components/analytics/ui";
 import { EmptyState } from "@/components/empty-screen";
 import { ErrorState } from "@/components/error-state";
 import { clp, pct, pp, signedPct } from "@/components/format";
@@ -16,6 +16,18 @@ import type { BiasBucket } from "@/lib/algorithm-health";
 import { type MetricStatus, READINESS_THRESHOLDS as T, type ReadinessMetric } from "@/lib/pro-metrics";
 
 export const metadata: Metadata = { title: "Salud del modelo" };
+
+const SORT_KEYS = ["mercado", "muestra", "predicha", "real", "desvio"] as const;
+type SortKey = (typeof SORT_KEYS)[number];
+const DEFAULT_SORT: Sort<SortKey> = { key: "muestra", dir: "desc" };
+const SORT_VALUE: Record<SortKey, (b: BiasBucket) => number | string> = {
+  mercado: (b) => b.label,
+  muestra: (b) => b.won + b.lost,
+  predicha: (b) => b.avgModelProb,
+  real: (b) => b.winRate,
+  desvio: (b) => b.calibrationGap,
+};
+const sortHref = (s: Sort<SortKey>) => (s.key === DEFAULT_SORT.key && s.dir === DEFAULT_SORT.dir ? "/salud" : `/salud?orden=${sortParam(s)}`);
 
 const num2 = new Intl.NumberFormat("es-CL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const num3 = new Intl.NumberFormat("es-CL", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -63,19 +75,20 @@ const HEALTH: Record<BiasBucket["health"], string> = {
   thin: "Muestra corta",
 };
 
-export default function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sort = parseSort((await searchParams).orden, SORT_KEYS, DEFAULT_SORT);
   return (
     <main className="mx-auto max-w-6xl px-4 pt-6 md:px-8 md:pt-10">
       <h1 className="font-display text-display uppercase">Salud del modelo</h1>
       <p className="mt-3 max-w-[36rem] text-pretty text-muted-foreground">El modelo se audita con lo ya liquidado: si sus probabilidades se cumplen, si toma mejores cuotas que el cierre y cuánto cae el bankroll en una mala racha.</p>
       <Suspense fallback={<AnalyticsSkeleton label="Cargando salud del modelo" tiles={3} />}>
-        <Health />
+        <Health sort={sort} />
       </Suspense>
     </main>
   );
 }
 
-async function Health() {
+async function Health({ sort }: { sort: Sort<SortKey> }) {
   await connection(); // live data: never prerender it at build time
   let data: HealthData;
   try {
@@ -172,17 +185,17 @@ async function Health() {
               <caption className="sr-only">Calibración por mercado: muestra, probabilidad predicha, acierto real, desvío y diagnóstico</caption>
               <thead className="bg-muted text-left text-xs text-muted-foreground">
                 <tr>
-                  <th scope="col" className="px-4 py-2.5 font-medium">Mercado</th>
+                  <SortHeader sort={sort} href={sortHref} col="mercado" label="Mercado" align="left" className="px-4" />
                   {/* Phones keep Real and the verdict as columns; sample and prediction move under the name. */}
-                  <th scope="col" className="hidden px-3 py-2.5 text-right font-medium sm:table-cell">Muestra</th>
-                  <th scope="col" className="hidden px-3 py-2.5 text-right font-medium sm:table-cell">Predicha</th>
-                  <th scope="col" className="px-3 py-2.5 text-right font-medium">Real</th>
-                  <th scope="col" className="hidden px-3 py-2.5 text-right font-medium sm:table-cell">Desvío</th>
+                  <SortHeader sort={sort} href={sortHref} col="muestra" label="Muestra" className="hidden sm:table-cell" />
+                  <SortHeader sort={sort} href={sortHref} col="predicha" label="Predicha" className="hidden sm:table-cell" />
+                  <SortHeader sort={sort} href={sortHref} col="real" label="Real" />
+                  <SortHeader sort={sort} href={sortHref} col="desvio" label="Desvío" className="hidden sm:table-cell" />
                   <th scope="col" className="px-4 py-2.5 font-medium">Diagnóstico</th>
                 </tr>
               </thead>
               <tbody>
-                {calibrated.map((b) => (
+                {sortRows(calibrated, sort, SORT_VALUE).map((b) => (
                   <tr key={b.key} className="border-t">
                     <th scope="row" className="px-4 py-3 text-left font-medium">
                       {b.label}

@@ -27,38 +27,36 @@ export function PickHero({ pick, registered }: { pick: SafePick; registered: boo
   const [home, away] = pick.matchLabel.split(" vs ");
   return (
     <section aria-labelledby="pick-del-dia" className="mt-8 grid gap-4 md:grid-cols-[1fr_20rem]">
-      <div className="rounded-2xl border bg-card">
-        <div className="relative overflow-hidden rounded-[inherit] p-5 md:p-7">
-          <BorderBeam size={120} duration={9} colorFrom="var(--brand-accent)" colorTo="var(--pending)" />
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-            <span>Pick del día · {pick.leagueName}</span>
-            <span className="font-mono tabular-nums">{time(pick.kickoff)}</span>
-          </div>
-          <h2 id="pick-del-dia" className="mt-5 font-display text-display-sm text-balance uppercase sm:text-display md:text-display-lg">
-            {home}
-            {away && (
-              <span className="block text-muted-foreground">
-                <span className="sr-only">contra </span>
-                {away}
-              </span>
-            )}
-          </h2>
-          <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4">
-            <div className="col-span-2 sm:col-span-1">
-              <dt className="text-xs text-muted-foreground">Mercado</dt>
-              <dd className="mt-1 text-lg font-medium text-pretty">{pick.marketLabel}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Cuota</dt>
-              <dd className="mt-1 font-mono text-lg tabular-nums">{oddsFmt.format(pick.odds)}</dd>
-            </div>
-          </dl>
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <ValueBadge pick={pick} />
-            <Action pick={pick} registered={registered} primary />
-          </div>
-          <PickHelp fair={fairOdds(pick)} />
+      <div className="relative overflow-hidden rounded-2xl border bg-card p-5 md:p-7">
+        <BorderBeam size={120} duration={9} colorFrom="var(--brand-accent)" colorTo="var(--pending)" />
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+          <span>Pick del día · {pick.leagueName}</span>
+          <span className="font-mono tabular-nums">{time(pick.kickoff)}</span>
         </div>
+        <h2 id="pick-del-dia" className="mt-5 font-display text-display-sm text-balance uppercase sm:text-display md:text-display-lg">
+          {home}
+          {away && (
+            <span className="block text-muted-foreground">
+              <span className="sr-only">contra </span>
+              {away}
+            </span>
+          )}
+        </h2>
+        <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4">
+          <div className="col-span-2 sm:col-span-1">
+            <dt className="text-xs text-muted-foreground">Mercado</dt>
+            <dd className="mt-1 text-lg font-medium text-pretty">{pick.marketLabel}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">Cuota</dt>
+            <dd className="mt-1 font-mono text-lg tabular-nums">{oddsFmt.format(pick.odds)}</dd>
+          </div>
+        </dl>
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <ValueBadge pick={pick} />
+          <Action pick={pick} registered={registered} primary />
+        </div>
+        <PickHelp fair={fairOdds(pick)} />
       </div>
       <ProbabilityBar model={pick.modelProbability} odds={pick.odds} className="self-start" />
     </section>

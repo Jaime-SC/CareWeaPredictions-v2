@@ -13,6 +13,10 @@ import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { TeamProfileSnapshot } from "@/lib/team-profile-shared";
 import { cn } from "@/lib/utils";
+import { LEAGUE_IDS_BY_COUNTRY } from "@/config/allowed-leagues";
+
+/** Leagues Inicio can filter by: only those get a "picks" link (any other ?liga= falls back to everything). */
+const PICK_LEAGUES = new Set(Object.values(LEAGUE_IDS_BY_COUNTRY).flat());
 
 export const metadata: Metadata = { title: "Equipos" };
 
@@ -140,6 +144,11 @@ async function TeamDetail({ team: t, backHref }: { team: TeamProfileSnapshot; ba
         <h2 id="equipo" className="mt-2 font-display text-display-sm text-balance uppercase md:text-display">
           {t.teamName}
         </h2>
+        {t.primaryLeagueId != null && PICK_LEAGUES.has(t.primaryLeagueId) && (
+          <Link href={`/?liga=${t.primaryLeagueId}`} className={buttonVariants({ variant: "outline", className: "mt-4 h-11 px-5" })}>
+            Ver picks de {t.leagueName ?? "su liga"}
+          </Link>
+        )}
 
         {t.totalMatchesAnalyzed < MIN_MATCHES && (
           <SampleState

@@ -15,7 +15,21 @@ const pp1 = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 1 });
 export const pp = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${pp1.format(Math.abs(v * 100))} pp`;
 
 export const pct = new Intl.NumberFormat("es-CL", { style: "percent", maximumFractionDigits: 1 });
-export const signedPct = new Intl.NumberFormat("es-CL", { style: "percent", maximumFractionDigits: 1, signDisplay: "always" });
+/** "+11%" / "−2,6%" (true minus sign, like pp and signedClp) / "0%". Same `.format()` shape as an Intl formatter. */
+export const signedPct = {
+  format: (v: number) => {
+    const abs = pct.format(Math.abs(v));
+    return abs === pct.format(0) ? abs : `${v > 0 ? "+" : "−"}${abs}`;
+  },
+};
+
+/**
+ * Axis ticks: "$5 K", "$20 K", "−$1,5 M". ICU's es data writes "K" for 4 digits and "k" for 5–6,
+ * so one axis mixed both; the compact symbol is upper-cased once here.
+ */
+const clpCompactFmt = new Intl.NumberFormat("es-CL", { ...CLP, notation: "compact", maximumFractionDigits: 1 });
+export const clpCompact = (v: number) =>
+  (v < 0 ? "−" : "") + clpCompactFmt.formatToParts(Math.abs(v)).map((p) => (p.type === "compact" ? p.value.toUpperCase() : p.value)).join("");
 /** Odds always with two decimals, "1,85": they line up in tabular columns. */
 export const odds = new Intl.NumberFormat("es-CL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 

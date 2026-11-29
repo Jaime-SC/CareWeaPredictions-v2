@@ -7,9 +7,8 @@ import { Line, LineChart } from "@/components/charts/line-chart";
 import { ChartTooltip } from "@/components/charts/tooltip";
 import { XAxis } from "@/components/charts/x-axis";
 import { YAxis } from "@/components/charts/y-axis";
-import { CLP } from "@/components/format";
+import { clpCompact } from "@/components/format";
 
-const clpCompact = new Intl.NumberFormat("es-CL", { ...CLP, notation: "compact", maximumFractionDigits: 1 });
 
 /** Cumulative P&L, not the raw bankroll: a 0-based y axis would flatten a ±5 % swing. */
 export function PnlChart({ points }: { points: { date: string; pnl: number }[] }) {
@@ -23,7 +22,7 @@ export function PnlChart({ points }: { points: { date: string; pnl: number }[] }
         <Line dataKey="cero" stroke="var(--muted-foreground)" strokeWidth={1} dashFromIndex={0} dashArray="4 4" animate={false} />
         {/* monotone: money never overshoots between data points. Neutral ink: state colors stay out of charts. */}
         <Line dataKey="pnl" curve={curveMonotoneX} stroke="color-mix(in srgb, var(--foreground) 70%, transparent)" />
-        <YAxis numTicks={4} formatValue={(v) => clpCompact.format(v)} />
+        <YAxis numTicks={4} formatValue={clpCompact} />
         <XAxis />
         <ChartTooltip />
       </LineChart>

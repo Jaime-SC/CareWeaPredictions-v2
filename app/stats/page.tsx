@@ -6,7 +6,7 @@ import { dataSource, type StatsData } from "@/app/_server/source";
 import { CompareBars } from "@/components/analytics/compare-bars";
 import { MetricTile } from "@/components/analytics/metric-tile";
 import { byMarket, inPeriod, MIN_SAMPLE, type MarketRow, type Period, PERIODS, pnlPoints, RELIABLE_SAMPLE, summarize } from "@/components/analytics/metrics";
-import { AnalyticsSkeleton, SampleState, SectionHead, SegmentedLinks } from "@/components/analytics/ui";
+import { AnalyticsSkeleton, parseSort, SampleState, SectionHead, SegmentedLinks, type Sort, SortHeader, sortParam, sortRows } from "@/components/analytics/ui";
 import { EmptyState } from "@/components/empty-screen";
 import { ErrorState } from "@/components/error-state";
 import { CLP, civilDay, clp, pct, pp, signedClp, signedPct } from "@/components/format";
@@ -21,25 +21,44 @@ type Search = Promise<Record<string, string | string[] | undefined>>;
 
 const PCT = { style: "percent", maximumFractionDigits: 1 } as const;
 const SIGNED_PCT = { ...PCT, signDisplay: "exceptZero" } as const;
-const href = (p: Period) => (p.value === "todo" ? "/stats" : `/stats?periodo=${p.value}`);
+const SORT_KEYS = ["mercado", "muestra", "acierto", "implicita", "ventaja", "yield"] as const;
+type SortKey = (typeof SORT_KEYS)[number];
+const DEFAULT_SORT: Sort<SortKey> = { key: "muestra", dir: "desc" };
+const SORT_VALUE: Record<SortKey, (r: MarketRow) => number | string | null> = {
+  mercado: (r) => r.label,
+  muestra: (r) => r.n,
+  acierto: (r) => r.hitRate,
+  implicita: (r) => r.implied,
+  ventaja: (r) => r.hitRate - r.implied,
+  yield: (r) => r.yield,
+};
+/** Period and table order both live in the URL; each keeps the other. */
+const href = (p: Period, sort: Sort<SortKey> = DEFAULT_SORT) => {
+  const q = new URLSearchParams();
+  if (p.value !== "todo") q.set("periodo", p.value);
+  if (sort.key !== DEFAULT_SORT.key || sort.dir !== DEFAULT_SORT.dir) q.set("orden", sortParam(sort));
+  return q.size ? `/stats?${q}` : "/stats";
+};
 const fmtYield = (v: number | null) => (v === null ? "—" : signedPct.format(v));
 
 export default async function Page({ searchParams }: { searchParams: Search }) {
-  const raw = (await searchParams).periodo;
+  const params = await searchParams;
+  const raw = params.periodo;
+  const sort = parseSort(params.orden, SORT_KEYS, DEFAULT_SORT);
   // Only offered values get through: an edited URL falls back to "Todo".
   const period = PERIODS.find((p) => p.value === raw) ?? PERIODS[3];
   return (
     <main className="mx-auto max-w-6xl px-4 pt-6 md:px-8 md:pt-10">
       <h1 className="font-display text-display uppercase">Stats</h1>
-      <SegmentedLinks className="mt-6 md:w-fit" label="Periodo" current={period.value} options={PERIODS.map((p) => ({ value: p.value, label: p.label, href: href(p) }))} />
+      <SegmentedLinks className="mt-6 md:w-fit" label="Periodo" current={period.value} options={PERIODS.map((p) => ({ value: p.value, label: p.label, href: href(p, sort) }))} />
       <Suspense key={period.value} fallback={<AnalyticsSkeleton label="Cargando estadísticas" />}>
-        <Stats period={period} />
+        <Stats period={period} sort={sort} />
       </Suspense>
     </main>
   );
 }
 
-async function Stats({ period }: { period: Period }) {
+async function Stats({ period, sort }: { period: Period; sort: Sort<SortKey> }) {
   await connection(); // live data: never prerender it at build time
   let data: StatsData;
   try {
@@ -122,14 +141,16 @@ async function Stats({ period }: { period: Period }) {
         )}
       </figure>
 
-      <Markets rows={markets} />
+      <Markets rows={markets} sort={sort} href={(s) => href(period, s)} />
     </>
   );
 }
 
 /** Per market family: the base F5 uses to decide which markets to keep, validate or punish. */
-function Markets({ rows }: { rows: MarketRow[] }) {
+function Markets({ rows, sort, href }: { rows: MarketRow[]; sort: Sort<SortKey>; href: (s: Sort<SortKey>) => string }) {
   if (rows.length === 0) return null;
+  const sorted = sortRows(rows, sort, SORT_VALUE);
+  const th = { sort, href };
   return (
     <section aria-labelledby="mercados" className="mt-12 border-t pt-8">
       <SectionHead
@@ -146,24 +167,25 @@ function Markets({ rows }: { rows: MarketRow[] }) {
           <caption className="sr-only">Rendimiento por mercado: muestra, acierto, probabilidad implícita, ventaja, yield y si la muestra alcanza</caption>
           <thead className="bg-muted text-left text-xs text-muted-foreground">
             <tr>
-              <th scope="col" className="px-4 py-2.5 font-medium">Mercado</th>
+              <SortHeader {...th} col="mercado" label="Mercado" align="left" className="px-4" />
               {/* Phones keep Ventaja and Yield as columns; sample and hit rate move under the market name. */}
-              <th scope="col" className="hidden px-3 py-2.5 text-right font-medium sm:table-cell">Muestra</th>
-              <th scope="col" className="hidden px-3 py-2.5 text-right font-medium sm:table-cell">Acierto</th>
-              <th scope="col" className="hidden px-3 py-2.5 text-right font-medium sm:table-cell">Implícita</th>
-              <th scope="col" className="px-3 py-2.5 text-right font-medium">Ventaja</th>
-              <th scope="col" className="px-3 py-2.5 text-right font-medium">Yield</th>
+              <SortHeader {...th} col="muestra" label="Muestra" className="hidden sm:table-cell" />
+              <SortHeader {...th} col="acierto" label="Acierto" className="hidden sm:table-cell" />
+              <SortHeader {...th} col="implicita" label="Implícita" className="hidden sm:table-cell" />
+              <SortHeader {...th} col="ventaja" label="Ventaja" />
+              <SortHeader {...th} col="yield" label="Yield" />
               <th scope="col" className="hidden px-4 py-2.5 font-medium md:table-cell">Muestra suficiente</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => {
+            {sorted.map((r) => {
               const enough = r.n >= MIN_SAMPLE;
               return (
                 <tr key={r.key} className="border-t">
                   <th scope="row" className="px-4 py-3 text-left font-medium">
                     {r.label}
-                    {r.heuristic && <span className="ml-2 rounded-full border px-2 py-0.5 text-xs font-normal text-muted-foreground">Heurístico</span>}
+                    {r.heuristic && " "}
+                    {r.heuristic && <span className="ml-1 rounded-full border px-2 py-0.5 text-xs font-normal text-muted-foreground">Heurístico</span>}
                     <span className="mt-1 block font-mono text-xs font-normal text-muted-foreground tabular-nums sm:hidden">
                       n = {r.n} · acierto {pct.format(r.hitRate)}
                     </span>

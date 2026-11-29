@@ -137,7 +137,9 @@ test("register with the keyboard only, and a second submit is blocked", async ({
   await thumb.focus();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter"); // the double submit
-  await sheet.getByRole("button", { name: /Registrar sin deslizar|Registrando/ }).click({ force: true });
+  // A third try, fired at once: on a production build the first submit may already be done and the button gone.
+  const again = sheet.getByRole("button", { name: /Registrar sin deslizar|Registrando/ });
+  if (await again.count()) await again.dispatchEvent("click");
 
   await expect(sheet.getByText("Registrada · pendiente")).toBeVisible();
   await expect(page.getByRole("banner")).toContainText(`Bankroll${clp(BANKROLL - stake)}`);

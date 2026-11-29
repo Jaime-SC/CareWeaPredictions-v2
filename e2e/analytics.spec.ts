@@ -128,3 +128,33 @@ test.describe("equipos", () => {
     await expect(page.getByRole("alert").filter({ hasText: "No se pudieron cargar los equipos" })).toBeVisible();
   });
 });
+
+test("market tables sort by column from the URL, and a second click flips it", async ({ page }) => {
+  await page.goto("/stats");
+  const table = page.getByRole("table", { name: /Rendimiento por mercado/ });
+  const firstMarket = () => table.getByRole("rowheader").first().textContent();
+  // Muestra is hidden on phones, so the default is checked on the element, not in the accessibility tree.
+  await expect(table.locator('th[aria-sort="descending"]')).toContainText("Muestra");
+
+  await table.getByRole("link", { name: "Ventaja, ordenar" }).click();
+  await expect(page).toHaveURL(/orden=ventaja$/);
+  await expect(table.getByRole("columnheader", { name: /Ventaja/ })).toHaveAttribute("aria-sort", "descending");
+  expect(await firstMarket()).toMatch(/^Tarjetas/); // +8,3 pp, the widest edge in the fixtures
+
+  await table.getByRole("link", { name: "Ventaja, ordenar" }).click();
+  await expect(page).toHaveURL(/orden=ventaja-asc$/);
+  expect(await firstMarket()).toMatch(/^1X2/); // −3,1 pp
+
+  // The period keeps the order, and an edited URL falls back to the default.
+  await page.getByRole("link", { name: "30 días" }).click();
+  await expect(page).toHaveURL(/periodo=30&orden=ventaja-asc$/);
+  await page.goto("/salud?orden=nada");
+  await expect(page.getByRole("table", { name: /Calibración por mercado/ }).locator('th[aria-sort="descending"]')).toContainText("Muestra");
+});
+
+test("a team links to the picks of its league", async ({ page }) => {
+  await page.goto("/equipos?equipo=2323");
+  await page.getByRole("link", { name: "Ver picks de Primera División Chile" }).click();
+  await expect(page).toHaveURL(/\/\?liga=265$/);
+  await expect(page.getByRole("combobox", { name: "Liga" })).toHaveValue("265");
+});

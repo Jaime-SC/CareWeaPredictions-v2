@@ -3,6 +3,7 @@
  * Pending and void stay out; a combinada's stake is split across its legs; periods cut on civil dates.
  */
 import assert from "node:assert/strict";
+import { clpCompact, signedPct } from "../components/format";
 import { byMarket, inPeriod, marketFamily, PERIODS, pnlPoints, summarize } from "../components/analytics/metrics";
 import type { HistoryBet, HistoryBetLeg } from "../lib/history-tracker";
 
@@ -51,5 +52,9 @@ assert.deepEqual(pnlPoints(tickets), [
   { date: "2026-11-26", pnl: 3000 },
   { date: "2026-11-27", pnl: 4000 },
 ]);
+
+// One case per axis (ICU es mixes "K" and "k") and a true minus sign everywhere.
+assert.deepEqual([5000, 20000, 17250, -5000, 1_500_000, 0].map((v) => clpCompact(v).replace(/\s/g, " ")), ["$5 K", "$20 K", "$17,3 K", "−$5 K", "$1,5 M", "$0"]);
+assert.deepEqual([0.11, -0.026, 0, -0.00001].map(signedPct.format), ["+11%", "−2,6%", "0%", "0%"]);
 
 console.log("verify-analytics: ok");

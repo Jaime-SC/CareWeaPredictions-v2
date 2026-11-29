@@ -30,7 +30,10 @@ export function RegisterProvider({ date, unlocked, pickCount, children }: { date
   const [pick, setPick] = useState<SafePick | null>(null);
   const [open, setOpen] = useState(false);
   const busyRef = useRef(false);
+  // No DialogTrigger here (the sheet lives outside the cards), so Radix has nowhere to return focus: keep the opener.
+  const opener = useRef<HTMLElement | null>(null);
   const show = (p: SafePick) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setPick(p);
     setOpen(true);
   };
@@ -40,6 +43,13 @@ export function RegisterProvider({ date, unlocked, pickCount, children }: { date
       <Dialog open={open} onOpenChange={(next) => !busyRef.current && setOpen(next)}>
         {pick && (
           <DialogContent
+            onCloseAutoFocus={(e) => {
+              // After a registration the card re-renders and its button is gone: then Radix's default applies.
+              if (opener.current?.isConnected) {
+                e.preventDefault();
+                opener.current.focus();
+              }
+            }}
             // Bottom sheet on phones, centered dialog from md.
             className="top-auto bottom-0 left-0 max-w-none translate-x-0 translate-y-0 gap-0 rounded-t-2xl rounded-b-none border bg-card p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:max-w-none md:top-1/2 md:bottom-auto md:left-1/2 md:max-w-md md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:p-7"
           >

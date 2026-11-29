@@ -1,4 +1,4 @@
-import { ChartColumn } from "lucide-react";
+import { ArrowDown, ArrowUp, ChartColumn } from "lucide-react";
 import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -82,5 +82,52 @@ export function AnalyticsSkeleton({ label, tiles = 4 }: { label: string; tiles?:
       <Skeleton className="mt-12 h-10 w-64" />
       <Skeleton className="mt-6 h-64 rounded-2xl" />
     </div>
+  );
+}
+
+/** A table sort that lives in the URL (`?orden=ventaja`, `?orden=ventaja-asc`): shareable, works before hydration. */
+export type Sort<K extends string> = { key: K; dir: "asc" | "desc" };
+
+/** Only offered columns get through: an edited URL falls back to the default order. */
+export function parseSort<K extends string>(raw: string | string[] | undefined, keys: readonly K[], fallback: Sort<K>): Sort<K> {
+  const [key, dir] = (typeof raw === "string" ? raw : "").split("-");
+  return keys.includes(key as K) ? { key: key as K, dir: dir === "asc" ? "asc" : "desc" } : fallback;
+}
+
+export const sortParam = <K extends string>(s: Sort<K>) => (s.dir === "asc" ? `${s.key}-asc` : s.key);
+
+/** Stable sort on one column; text compares in Spanish, null/NaN always last. */
+export function sortRows<T, K extends string>(rows: T[], sort: Sort<K>, value: Record<K, (row: T) => number | string | null>): T[] {
+  const get = value[sort.key];
+  const sign = sort.dir === "asc" ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    const x = get(a);
+    const y = get(b);
+    const missX = x === null || Number.isNaN(x);
+    const missY = y === null || Number.isNaN(y);
+    if (missX || missY) return Number(missX) - Number(missY);
+    return sign * (typeof x === "string" ? x.localeCompare(String(y), "es") : (x as number) - (y as number));
+  });
+}
+
+/** Column header that sorts by its column; a second click flips the direction. */
+export function SortHeader<K extends string>({ label, col, sort, href, align = "right", className }: { label: string; col: K; sort: Sort<K>; href: (s: Sort<K>) => string; align?: "left" | "right"; className?: string }) {
+  const active = sort.key === col;
+  // Numbers start high-to-low (the best market first); a second click flips it.
+  const next: Sort<K> = { key: col, dir: active && sort.dir === "desc" ? "asc" : "desc" };
+  const Icon = active && sort.dir === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <th scope="col" aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined} className={cn("px-3 py-1 font-medium", align === "right" && "text-right", className)}>
+      <Link
+        href={href(next)}
+        scroll={false}
+        // aria-label, not sr-only text: Chrome inserts a space before an absolutely positioned span ("Ventaja , ordenar").
+        aria-label={`${label}, ordenar`}
+        className={cn("inline-flex min-h-9 items-center gap-1 rounded-sm hover:text-foreground", align === "right" && "flex-row-reverse", active && "text-foreground")}
+      >
+        {label}
+        <Icon aria-hidden="true" className={cn("size-3.5", !active && "opacity-40")} />
+      </Link>
+    </th>
   );
 }

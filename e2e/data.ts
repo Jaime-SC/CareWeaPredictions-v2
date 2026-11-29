@@ -214,8 +214,8 @@ function team(teamId: number, teamName: string, leagueName: string, total: numbe
 
 /** Sorted like searchTeamProfiles: most analysed first. */
 export const TEAMS: TeamProfileSnapshot[] = [
-  team(2323, "Colo-Colo", "Primera División Chile", 24),
-  team(541, "Real Madrid", "La Liga", 22, { country: "España", avgGoalsScoredHome: 2.4, avgCornersFor: null, avgCardsFor: null }),
+  team(2323, "Colo-Colo", "Primera División Chile", 24, { primaryLeagueId: 265 }),
+  team(541, "Real Madrid", "La Liga", 22, { primaryLeagueId: 140, country: "España", avgGoalsScoredHome: 2.4, avgCornersFor: null, avgCardsFor: null }),
   team(2326, "Cobresal", "Primera División Chile", 3, { avgGoalsScoredHome: 1, avgGoalsConcededHome: 1.5 }),
 ];
 

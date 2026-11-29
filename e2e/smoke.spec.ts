@@ -7,7 +7,7 @@ const ROUTES = [
   ["/stats", "Stats"],
   ["/salud", "Salud del modelo"],
   ["/equipos", "Equipos"],
-  ["/equipos?equipo=Colo-Colo", "Equipos"],
+  ["/equipos?equipo=2323", "Equipos"],
 ] as const;
 
 for (const theme of ["dark", "light"] as const) {
