@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import { z } from "zod";
+import * as z from "zod/mini"; // client bundle: mini tree-shakes; full zod ships every locale (~90 KB gz)
 
 // Trust boundary: the API answers { success: false, error } on failure, so anything off-shape is an error.
 // maxRiskSingle is the per-bet cap (0.02 = 2 %); out of range or missing means "use the default".
 const Bankroll = z.object({
   success: z.literal(true),
-  settings: z.object({ totalBankroll: z.number(), maxRiskSingle: z.number().gt(0).lte(1).optional().catch(undefined) }),
+  settings: z.object({ totalBankroll: z.number(), maxRiskSingle: z.catch(z.optional(z.number().check(z.gt(0), z.lte(1))), undefined) }),
 });
 
 export type BankrollState = { state: "loading" } | { state: "ok"; total: number; maxRisk?: number } | { state: "error" };
