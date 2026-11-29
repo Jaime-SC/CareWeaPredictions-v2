@@ -201,7 +201,7 @@ function TaskRow({ task }: { task: IslandTask }) {
       <span className="min-w-0 flex-1 truncate text-[13px] leading-4">
         {task.label}
         {task.detail ? (
-          <span className="text-card-foreground/50"> · {task.detail}</span>
+          <span className="text-muted-foreground"> · {task.detail}</span>
         ) : null}
       </span>
       <TaskTrailing task={task} />
@@ -418,7 +418,6 @@ export function StatusIsland({
                 ) : (
                   <button
                     aria-expanded={false}
-                    aria-label={`${describe(current)}. ${tasks.length} ${tasks.length === 1 ? "aviso" : "avisos"}, ver todos`}
                     className="flex h-10 max-w-[calc(100vw-2rem)] items-center px-4 text-left focus-visible:outline-none"
                     onClick={() => setOpen(true)}
                     ref={pillRef}
@@ -439,7 +438,7 @@ export function StatusIsland({
                           <span className="min-w-0 flex-1 truncate text-[13px] leading-4">
                             {current.label}
                             {current.detail ? (
-                              <span className="text-card-foreground/50">
+                              <span className="text-muted-foreground">
                                 {" "}
                                 · {current.detail}
                               </span>
@@ -452,6 +451,10 @@ export function StatusIsland({
                         </div>
                       </motion.div>
                     </AnimatePresence>
+                    {/* Name = the visible text + this suffix (WCAG 2.5.3: the spoken name contains what's on screen). */}
+                    <span className="sr-only">
+                      . {tasks.length} {tasks.length === 1 ? "aviso" : "avisos"}, ver todos
+                    </span>
                   </button>
                 )}
               </motion.div>
@@ -476,209 +479,4 @@ function TaskTrailingInert({ task }: { task: IslandTask }) {
     );
   }
   return <TaskTrailing task={task} />;
-}
-
-type DemoKind = "upload" | "export" | "archive" | "sync";
-
-const DEMO_ACTIONS: { kind: DemoKind; label: string }[] = [
-  { kind: "upload", label: "Upload photos" },
-  { kind: "export", label: "Export report" },
-  { kind: "archive", label: "Archive thread" },
-  { kind: "sync", label: "Sync calendar" },
-];
-
-/** A playground: each button starts a pretend task that reports to the island. */
-export default function StatusIslandDemo({
-  className,
-}: {
-  className?: string;
-}) {
-  const [tasks, setTasks] = useState<IslandTask[]>([]);
-  const timers = useRef(new Set<number>());
-  const counter = useRef(0);
-
-  useEffect(() => {
-    const active = timers.current;
-    return () => {
-      for (const timer of active) {
-        window.clearInterval(timer);
-        window.clearTimeout(timer);
-      }
-    };
-  }, []);
-
-  const update = useCallback((id: string, patch: Partial<IslandTask>) => {
-    setTasks((list) =>
-      list.map((task) => (task.id === id ? { ...task, ...patch } : task))
-    );
-  }, []);
-
-  const remove = useCallback((id: string) => {
-    setTasks((list) => list.filter((task) => task.id !== id));
-  }, []);
-
-  const later = useCallback((fn: () => void, ms: number) => {
-    const timer = window.setTimeout(() => {
-      timers.current.delete(timer);
-      fn();
-    }, ms);
-    timers.current.add(timer);
-  }, []);
-
-  const run = useCallback(
-    (
-      id: string,
-      options: { speed: number; failAt?: number; onDone: () => void }
-    ) => {
-      let progress = 0;
-      const timer = window.setInterval(() => {
-        progress = Math.min(
-          1,
-          progress + options.speed * (0.5 + Math.random())
-        );
-        if (options.failAt !== undefined && progress >= options.failAt) {
-          window.clearInterval(timer);
-          timers.current.delete(timer);
-          update(id, {
-            status: "error",
-            label: "Sync failed",
-            detail: "Calendar offline",
-            progress: undefined,
-            action: {
-              label: "Retry",
-              onClick: () => {
-                update(id, {
-                  status: "running",
-                  label: "Syncing calendar",
-                  detail: undefined,
-                  progress: 0,
-                  action: undefined,
-                });
-                run(id, { speed: options.speed, onDone: options.onDone });
-              },
-            },
-          });
-          return;
-        }
-        update(id, { progress });
-        if (progress >= 1) {
-          window.clearInterval(timer);
-          timers.current.delete(timer);
-          later(options.onDone, 250);
-        }
-      }, 180);
-      timers.current.add(timer);
-    },
-    [later, update]
-  );
-
-  const start = useCallback(
-    (kind: DemoKind) => {
-      counter.current += 1;
-      const id = `${kind}-${counter.current}`;
-      if (kind === "archive") {
-        setTasks((list) => [
-          ...list,
-          {
-            id,
-            status: "done",
-            label: "Thread archived",
-            action: {
-              label: "Undo",
-              onClick: () =>
-                update(id, {
-                  label: "Thread restored",
-                  action: undefined,
-                }),
-            },
-          },
-        ]);
-        return;
-      }
-      if (kind === "upload") {
-        setTasks((list) => [
-          ...list,
-          {
-            id,
-            status: "running",
-            label: "Uploading",
-            detail: "12 photos",
-            progress: 0,
-          },
-        ]);
-        run(id, {
-          speed: 0.045,
-          onDone: () =>
-            update(id, {
-              status: "done",
-              label: "12 photos uploaded",
-              detail: undefined,
-              action: { label: "View", onClick: () => remove(id) },
-            }),
-        });
-        return;
-      }
-      if (kind === "export") {
-        setTasks((list) => [
-          ...list,
-          { id, status: "running", label: "Exporting report", progress: 0 },
-        ]);
-        run(id, {
-          speed: 0.07,
-          onDone: () =>
-            update(id, {
-              status: "done",
-              label: "Report ready",
-              detail: "Q3.csv",
-              action: { label: "Open", onClick: () => remove(id) },
-            }),
-        });
-        return;
-      }
-      setTasks((list) => [
-        ...list,
-        { id, status: "running", label: "Syncing calendar", progress: 0 },
-      ]);
-      run(id, {
-        speed: 0.06,
-        failAt: counter.current % 2 === 0 ? undefined : 0.62,
-        onDone: () =>
-          update(id, {
-            status: "done",
-            label: "Calendar synced",
-            detail: undefined,
-            action: undefined,
-          }),
-      });
-    },
-    [remove, run, update]
-  );
-
-  return (
-    <div
-      className={cn(
-        "relative flex h-[360px] w-full max-w-2xl flex-col items-center justify-between py-6",
-        className
-      )}
-    >
-      <div className="flex flex-wrap justify-center gap-2 px-4">
-        {DEMO_ACTIONS.map((action) => (
-          <button
-            className="h-8 rounded-full border border-zinc-200 bg-white px-3.5 font-medium text-[13px] text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 active:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:active:bg-zinc-800 dark:hover:bg-zinc-900 dark:hover:text-white"
-            key={action.kind}
-            onClick={() => start(action.kind)}
-            type="button"
-          >
-            {action.label}
-          </button>
-        ))}
-      </div>
-      {tasks.length === 0 ? (
-        <p className="text-sm text-zinc-400 dark:text-zinc-500">
-          Start a task, then hover the island
-        </p>
-      ) : null}
-      <StatusIsland onDismiss={remove} tasks={tasks} />
-    </div>
-  );
 }

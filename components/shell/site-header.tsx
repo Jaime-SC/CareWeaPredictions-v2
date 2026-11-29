@@ -4,7 +4,7 @@ import NumberFlow from "@number-flow/react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { CLP, clp } from "@/components/format";
 import { type IslandTask, StatusIsland } from "@/components/kokonutui/status-island";
 import { type BankrollState, reloadBankroll, useBankroll } from "@/components/shell/bankroll-store";
@@ -26,7 +26,7 @@ const LOW_QUOTA_SHARE = 0.2;
 type Load<T> = { state: "loading" } | { state: "ok"; data: T } | { state: "error" };
 
 /** Read-only GET; `retry` refetches. */
-function useGet<T>(url: string, schema: z.ZodType<T>) {
+function useGet<T>(url: string, schema: z.ZodMiniType<T>) {
   const [res, setRes] = useState<Load<T>>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -69,11 +69,15 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-30 border-b bg-background/85 pt-[env(safe-area-inset-top)] backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 md:px-8">
-        <Link href="/" aria-label="CareWeaPredictions, inicio" className="font-display text-2xl leading-none uppercase">
-          <span className="sm:hidden">CW</span>
+        <Link href="/" className="font-display text-2xl leading-none uppercase">
+          <span className="sm:hidden">
+            CW<span className="sr-only"> CareWeaPredictions</span>
+          </span>
           <span className="hidden sm:inline">
             CareWea<span className="text-muted-foreground">Predictions</span>
           </span>
+          {/* Name = what's visible ("CW" or the full name) + this, so voice control can say what it sees. */}
+          <span className="sr-only">, inicio</span>
         </Link>
         <BankrollReadout bankroll={bankroll} />
         {/* Flexible fixed-height slot: the island is anchored right and opens leftward/downward over the page.
