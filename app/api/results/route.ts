@@ -3,6 +3,7 @@ import {
   toErrorResponse,
 } from "@/lib/api-football";
 import { NextResponse } from "next/server";
+import { requireMutationAuth } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -13,6 +14,8 @@ export const revalidate = 0;
  * Free plan: resolves scores via /fixtures?date= (Ids parameter is Pro-only).
  */
 export async function POST(request: Request) {
+  const denied = requireMutationAuth(request);
+  if (denied) return denied;
   try {
     const body = await request.json().catch(() => ({}));
     const rawIds = Array.isArray(body.fixtureIds) ? body.fixtureIds : [];

@@ -5,6 +5,7 @@ import {
 } from "@/lib/api-football";
 import { enrichMatchesFromLocalData } from "@/lib/fixture-context";
 import { chileDateString } from "@/lib/utils";
+import { requireMutationAuth } from "@/lib/auth";
 
 export const revalidate = 30;
 
@@ -13,6 +14,8 @@ function isValidDate(value: string | null): value is string {
 }
 
 export async function GET(request: NextRequest) {
+  const denied = requireMutationAuth(request);
+  if (denied) return denied;
   const { searchParams } = new URL(request.url);
   const leagues = searchParams.get("leagues")?.split(",").filter(Boolean);
   const dateParam = searchParams.get("date");

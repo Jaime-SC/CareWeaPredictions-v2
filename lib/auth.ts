@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { env } from "./env";
 
 export function isProductionRuntime(): boolean {
@@ -9,7 +9,7 @@ export function isProductionRuntime(): boolean {
  * Bearer CRON_SECRET — required in production for mutation/cron routes.
  * Open in dev when CRON_SECRET is unset.
  */
-export function authorizeBearerSecret(request: NextRequest): boolean {
+export function authorizeBearerSecret(request: Request): boolean {
   const secret = env.CRON_SECRET?.trim();
   if (!secret) return !isProductionRuntime();
   const auth = request.headers.get("authorization");
@@ -21,7 +21,7 @@ export function unauthorizedJson(): NextResponse {
 }
 
 /** Guard POST/PUT/PATCH/DELETE on sensitive APIs. GET stays public unless wrapped. */
-export function requireMutationAuth(request: NextRequest): NextResponse | null {
+export function requireMutationAuth(request: Request): NextResponse | null {
   if (authorizeBearerSecret(request)) return null;
   return unauthorizedJson();
 }
