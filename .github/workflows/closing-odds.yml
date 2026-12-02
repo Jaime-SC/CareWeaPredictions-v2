@@ -19,4 +19,7 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           test -n "$BASE_URL" && test -n "$CRON_SECRET"
-          curl --fail-with-body -sS -X POST -H "Authorization: Bearer $CRON_SECRET" "${BASE_URL%/}/api/cron/closing-odds"
+          # Anything but 200 fails the run: a 302 (Vercel Authentication) used to pass `curl --fail` silently.
+          code=$(curl -sS -o body.json -w "%{http_code}" -X POST -H "Authorization: Bearer $CRON_SECRET" "${BASE_URL%/}/api/cron/closing-odds")
+          cat body.json; echo
+          test "$code" = 200

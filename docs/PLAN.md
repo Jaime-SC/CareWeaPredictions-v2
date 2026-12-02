@@ -7,8 +7,9 @@
 animada, que funcione en **Windows y Android**, manteniendo el backend (API routes + motor de
 predicción) y la misma base de datos **Neon PostgreSQL** con todo el historial.
 
-**Repo:** `github.com/Jaime-SC/CareWeaPredictions-v2` (público). El repo original
-`Jaime-SC/CareWeaPredictions` queda intacto como referencia hasta el corte (Fase 7).
+**Repo:** `github.com/Jaime-SC/CareWeaPredictions-v2` (público), en producción en
+https://careweapredictions-v2.vercel.app (Vercel Hobby, equipo LCW, región `gru1`). El v1
+`Jaime-SC/CareWeaPredictions` está archivado desde el 2026-12-02, con un aviso de legacy en el README.
 
 ---
 
@@ -229,7 +230,7 @@ Los workflows nuevos quedan con `workflow_dispatch`; el `schedule` va comentado 
 - [x] `/impeccable audit` y `/ponytail-audit` sobre todo el repo
 - [x] Podar `lib/` de módulos solo-cliente del v1 que la v2 no usa
 
-### F7 — Despliegue y corte
+### F7 — Despliegue y corte ✅
 **Reglas del corte:** cada acción en Vercel, GitHub, Neon o el repo v1 lleva un sí de Jaime en el chat. Nunca dos
 liquidadores activos a la vez. Los secretos los carga Jaime en los paneles. **Vercel Hobby** (confirmado 2026-11-29):
 crons a lo más diarios y con hasta 59 min de desfase, `maxDuration` ≤ 300 s, una región (`gru1`, junto a Neon `sa-east-1`).
@@ -237,12 +238,12 @@ crons a lo más diarios y con hasta 59 min de desfase, `maxDuration` ≤ 300 s, 
 - [x] 1. Código previo al deploy: `vercel.json` sin crons (`cron/calibrate` fuera para siempre), bearer en predict,
   parlay, matches y results, rutas `cron/warm-predict` y `cron/closing-odds` listas sin activar, migración
   `singleKey` aplicada (aprobada)
-- [ ] 2. Proyecto Vercel nuevo para la v2, variables de entorno, región `gru1`, primer deploy sin crons
-- [ ] 3. Verificación en producción sin crons
-- [ ] 4. Apagar crons y workflows del v1 (**antes** de activar los de la v2) y decidir su deploy
-- [ ] 5. Activar crons de la v2 y workflows de GitHub (cuota diaria cubierta)
-- [ ] 6. Verificación con crons activos (24–48 h): liquidación sin duplicar, bankroll quieto, filas nuevas
-- [ ] 7. Repo v1 legacy y archivado, sección Repo actualizada, plan de rollback en la Bitácora
+- [x] 2. Proyecto Vercel nuevo para la v2, variables de entorno, región `gru1`, primer deploy sin crons
+- [x] 3. Verificación en producción sin crons
+- [x] 4. Apagar crons y workflows del v1 (**antes** de activar los de la v2) y decidir su deploy
+- [x] 5. Activar crons de la v2 y workflows de GitHub (cuota diaria cubierta)
+- [x] 6. Verificación con crons activos (24–48 h): liquidación sin duplicar, bankroll quieto, filas nuevas
+- [x] 7. Repo v1 legacy y archivado, sección Repo actualizada, plan de rollback en la Bitácora
 
 ### F8 — Apps nativas (Tauri 2)
 - [ ] Instalar Rust, Tauri CLI, Android SDK + NDK
@@ -942,3 +943,75 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   - **Migración a proponer:** índice único por fecha, partido y mercado en el ticket, para el candado entre instancias.
   - **Verificar en producción:** que Inicio, Stats, Salud y Equipos lean Neon, que registrar descuente y guarde, que
     `PATCH /api/stats/summary` responda 401 sin bearer y que `/lab` dé 404.
+
+### 2026-12-02 — F7 cerrada
+- **Producción:** https://careweapredictions-v2.vercel.app. Proyecto `careweapredictions-v2` en Vercel Hobby, equipo LCW
+  (`lcw8`), región `gru1` junto a Neon `sa-east-1`, framework Next.js declarado en `vercel.json`. Repo conectado: cada push
+  a `main` despliega. Deployment Protection solo cubre los previews; producción es pública y la protegen las guardas.
+- **Corte, paso a paso (UTC; cada acción la aprobó Jaime en el chat):**
+
+  | Cuándo | Paso | Qué |
+  |---|---|---|
+  | 2026-11-29 ~14:40 | 0 | PR #6 a `main` (merge commit `1dcf945`); las PR #1–#5 quedan fusionadas; CI verde |
+  | 2026-11-29 14:52 | 1 | Migración `20261129120000_ticket_single_key` aplicada en Neon (respaldo JSON en `careweapredictions-backups/2026-11-29-f7`) |
+  | 2026-11-29 ~15:20 | 1 | PR #7: bearer en predict, parlay, matches y results; `vercel.json` sin crons; rutas `warm-predict` y `closing-odds` |
+  | 2026-11-29 15:27–15:42 | 2 | Proyecto creado por CLI y conectado al repo; Jaime cargó las variables; primer deploy |
+  | 2026-11-29 15:54 | 2 | PR #8: el proyecto había quedado con el preset "Other" (todo 404); `"framework": "nextjs"` |
+  | 2026-11-29 16:00–16:03 | 3 | Verificación sin crons (abajo) |
+  | 2026-11-29 16:05 | 4 | Workflow `Ingest advanced team stats` del v1 desactivado |
+  | 2026-11-29 16:18 | 5 | PR #9: crons de Vercel y workflows programados; Jaime cargó los secrets de GitHub |
+  | 2026-11-29 16:27 | 5 | PR #10: `closing-odds` cada 30 min (`warm-predict` no se activa) |
+  | 2026-12-02 ~22:00 | 6 | Verificación con crons; Jaime quitó Vercel Authentication de producción |
+  | 2026-12-02 22:12 | 7 | README del v1 marcado como legacy (`165a8bf`) y repo archivado |
+
+- **El v1 nunca estuvo en Vercel.** La cuenta tiene un solo alcance (LCW) y ningún proyecto antes del corte. Eso cierra el
+  pendiente de F5: los crons del v1 no "dejaron de correr" el 2026-11-08, nunca existieron; lo escrito en Neon salía de
+  ejecuciones locales. Del v1 solo corría su workflow de GitHub, que fallaba a diario por un `BASE_URL` vacío.
+- **Paso 3, sin crons:** 11 rutas sin bearer → 401, `/lab` → 404, `x-vercel-id: gru1::gru1`, 0 "e2e scenario" en el HTML
+  y los 17 chunks de `/historial`. Historial, Stats, Salud, Equipos e Inicio leen Neon. **Sin probar:** el rechazo de un
+  código de escritura incorrecto; hoy y mañana no había picks libres (el filtro honesto de F5).
+- **Paso 6, con crons:**
+  - `settle` liquidó los 4 pendientes el 30-11 y los 2 del 01-12 el 02-12: 0 duplicados, 556 tickets. El bankroll solo
+    cambió con los débitos de los registros, nunca a la hora de `settle`.
+  - `profile-snapshots` y TimesFM escriben a diario (snapshots y forecasts con `asOfDate` 2026-12-02).
+  - `closing-odds` capturó 6 cierres. Los 5 tickets registrados desde la v2 llevan `singleKey`.
+  - **Incidente:** Vercel Authentication quedó encendida en producción. Los crons de Vercel siguieron (son internos), pero
+    `ingest-advanced-stats` falló 2 días (recibía el HTML del login) y `closing-odds` daba verde en falso (`curl --fail` no
+    falla con un 302). Jaime la limitó a los previews; las dos corridas manuales pasaron. `closing-odds.yml` ahora exige 200.
+  - Logs de Vercel: Hobby guarda una hora; en esa ventana, 0 errores.
+- **Crons y workflows activos:**
+
+  | Qué | Dónde | Horario (UTC) |
+  |---|---|---|
+  | `cron/settle` | Vercel | `0 8 * * *` (dispara dentro de la hora) |
+  | `cron/profile-snapshots` | Vercel | `0 10 * * *` |
+  | `ingest-advanced-stats` | GitHub | `0 4 * * *` |
+  | `timesfm-forecast` | GitHub | `0 12 * * *` (escribe; la corrida manual es dry-run por defecto) |
+  | `closing-odds` | GitHub | `*/30 * * * *` |
+  | `cron/warm-predict` | — | lista, sin programar |
+  | `ingest-referees` | GitHub | solo manual |
+
+- **API-Football:** plan de 7.500 por día (el límite subió de 100 a 7.500 el 2026-11-29). Consumo real con la v2:
+  622, 226, 160 y 631 consultas del 29-11 al 02-12, casi todo cálculos de Inicio. Los crons gastan poco: `settle` unas
+  3–10, `closing-odds` 0–3; `profile-snapshots`, TimesFM y advanced-stats no usan API-Football. `warm-predict` sumaría
+  un cálculo diario (60–230) y cabe, pero no se activó.
+- **Migración:** `ticket_single_key` (`AccumulatorTicket.singleKey`, texto nullable con índice único). Sin `DROP`, 0
+  duplicados previos. Rollback (revertir el código antes): `DROP INDEX IF EXISTS "AccumulatorTicket_singleKey_key";`,
+  `ALTER TABLE "AccumulatorTicket" DROP COLUMN IF EXISTS "singleKey";` y borrar su fila de `_prisma_migrations`.
+- **Secretos:** las variables de Vercel y los secrets de GitHub los cargó Jaime. La clave de API-Football apareció en el
+  chat del corte: **hay que regenerarla** y cargar la nueva en Vercel y en GitHub (si se activan los árbitros).
+- **Plan de rollback (primera semana):**
+  1. **Apagar la v2:** `gh workflow disable` sobre `ingest-advanced-stats`, `timesfm-forecast` y `closing-odds`; quitar
+     `crons` de `vercel.json` y desplegar (o pausar el proyecto en Settings). Así no queda ningún liquidador activo.
+  2. **Un deploy malo:** Vercel → Deployments → el deploy anterior → Instant Rollback.
+  3. **Volver al v1:** `gh repo unarchive Jaime-SC/CareWeaPredictions`, revertir `165a8bf` y correrlo en local como antes.
+     **Nunca con los crons de la v2 encendidos.** El v1 ignora la columna `singleKey`, así que la migración puede quedarse.
+- **Pendientes para F8 (o de Jaime):**
+  - Regenerar la clave de API-Football.
+  - Probar el código de escritura incorrecto en el primer día con un pick libre.
+  - Pasada real con NVDA y TalkBack (F6).
+  - Árbitros: agregar desde `RefereeMatchRecord` antes de su primer run real (F5).
+  - `warm-predict`, si Inicio se siente lento a primera hora.
+  - Un ticket del 2026-11-29 se escribió sin `singleKey` desde un proceso local con el reloj adelantado: no correr el v1
+    ni `next dev` contra Neon con los crons de la v2 activos.
+  - Una entrada de bitácora de F7 escrita fuera de esta sesión quedó en `git stash` (no se perdió; estaba desactualizada).
