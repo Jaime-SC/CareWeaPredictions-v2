@@ -969,7 +969,9 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   ejecuciones locales. Del v1 solo corría su workflow de GitHub, que fallaba a diario por un `BASE_URL` vacío.
 - **Paso 3, sin crons:** 11 rutas sin bearer → 401, `/lab` → 404, `x-vercel-id: gru1::gru1`, 0 "e2e scenario" en el HTML
   y los 17 chunks de `/historial`. Historial, Stats, Salud, Equipos e Inicio leen Neon. **Sin probar:** el rechazo de un
-  código de escritura incorrecto; hoy y mañana no había picks libres (el filtro honesto de F5).
+  código de escritura incorrecto en producción: no hubo picks libres (filtro honesto de F5). Lo cubre
+  `e2e/picks.spec.ts` ("Código incorrecto.") sobre el build de producción en cada CI; el código correcto quedó probado
+  con los registros reales de Jaime.
 - **Paso 6, con crons:**
   - `settle` liquidó los 4 pendientes el 30-11 y los 2 del 01-12 el 02-12: 0 duplicados, 556 tickets. El bankroll solo
     cambió con los débitos de los registros, nunca a la hora de `settle`.
@@ -999,7 +1001,8 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   duplicados previos. Rollback (revertir el código antes): `DROP INDEX IF EXISTS "AccumulatorTicket_singleKey_key";`,
   `ALTER TABLE "AccumulatorTicket" DROP COLUMN IF EXISTS "singleKey";` y borrar su fila de `_prisma_migrations`.
 - **Secretos:** las variables de Vercel y los secrets de GitHub los cargó Jaime. La clave de API-Football apareció en el
-  chat del corte: **hay que regenerarla** y cargar la nueva en Vercel y en GitHub (si se activan los árbitros).
+  chat del corte; Jaime decidió mantenerla por ahora y cambiarla más adelante (en Vercel, y en GitHub si se activan los
+  árbitros).
 - **Plan de rollback (primera semana):**
   1. **Apagar la v2:** `gh workflow disable` sobre `ingest-advanced-stats`, `timesfm-forecast` y `closing-odds`; quitar
      `crons` de `vercel.json` y desplegar (o pausar el proyecto en Settings). Así no queda ningún liquidador activo.
@@ -1007,11 +1010,10 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   3. **Volver al v1:** `gh repo unarchive Jaime-SC/CareWeaPredictions`, revertir `165a8bf` y correrlo en local como antes.
      **Nunca con los crons de la v2 encendidos.** El v1 ignora la columna `singleKey`, así que la migración puede quedarse.
 - **Pendientes para F8 (o de Jaime):**
-  - Regenerar la clave de API-Football.
-  - Probar el código de escritura incorrecto en el primer día con un pick libre.
-  - Pasada real con NVDA y TalkBack (F6).
+  - Cambiar la clave de API-Football cuando Jaime lo decida.
+  - Pasada real con NVDA y TalkBack (F6), sin prioridad.
   - Árbitros: agregar desde `RefereeMatchRecord` antes de su primer run real (F5).
   - `warm-predict`, si Inicio se siente lento a primera hora.
   - Un ticket del 2026-11-29 se escribió sin `singleKey` desde un proceso local con el reloj adelantado: no correr el v1
     ni `next dev` contra Neon con los crons de la v2 activos.
-  - Una entrada de bitácora de F7 escrita fuera de esta sesión quedó en `git stash` (no se perdió; estaba desactualizada).
+  - Una entrada de bitácora de F7 escrita fuera de esta sesión estaba desactualizada y se descartó.
