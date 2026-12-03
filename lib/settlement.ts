@@ -4,6 +4,7 @@
  * POSTP / CANC / ABD / SUSP / INT → CANCELLED (void, odds 1.00).
  */
 import { prisma } from "./db";
+import { transitionTicket } from "./bankroll-db";
 import { fetchFixtureMatchStats, fetchFixturesByIds } from "./api-football";
 import {
   deriveTicketStatus,
@@ -278,6 +279,7 @@ export async function settlePendingTickets(): Promise<SettlementResult> {
   const predictionVoidIds: string[] = [];
   const ticketPatches: Array<{
     id: string;
+    from: string;
     status: string;
     totalOdds: number;
     payoutCLP: number;
@@ -532,6 +534,7 @@ export async function settlePendingTickets(): Promise<SettlementResult> {
 
     ticketPatches.push({
       id: ticket.id,
+      from: ticket.status,
       status: dbStatus,
       totalOdds: odds,
       payoutCLP: payout,
@@ -566,13 +569,9 @@ export async function settlePendingTickets(): Promise<SettlementResult> {
     });
   }
   for (const patch of ticketPatches) {
-    await prisma.accumulatorTicket.update({
-      where: { id: patch.id },
-      data: {
-        status: patch.status,
-        totalOdds: patch.totalOdds,
-        payoutCLP: patch.payoutCLP,
-      },
+    await transitionTicket(patch.id, patch.from, patch.status, {
+      totalOdds: patch.totalOdds,
+      payoutCLP: patch.payoutCLP,
     });
   }
 

@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
+import { transitionTicket } from "./bankroll-db";
 import {
   modeFromStrategy,
   marketGroupLabel,
@@ -537,7 +538,7 @@ export async function syncOutcomesFromHistory(
   });
   const ticketById = new Map(tickets.map((t) => [t.id, t]));
 
-  const ticketStatusUpdates: Array<{ id: string; status: string }> = [];
+  const ticketStatusUpdates: Array<{ id: string; from: string; status: string }> = [];
   const predictionUpdates: Array<{ id: string; outcome: string }> = [];
   const fixturePatches = new Map<
     string,
@@ -551,7 +552,7 @@ export async function syncOutcomesFromHistory(
 
     const dbStatus = toDbOutcome(bet.status);
     if (ticket.status !== dbStatus) {
-      ticketStatusUpdates.push({ id: bet.id, status: dbStatus });
+      ticketStatusUpdates.push({ id: bet.id, from: ticket.status, status: dbStatus });
       updated += 1;
     }
 
@@ -587,10 +588,7 @@ export async function syncOutcomesFromHistory(
 
   // Sequential: Prisma batches Promise.all into a txn; Neon HTTP rejects it.
   for (const patch of ticketStatusUpdates) {
-    await prisma.accumulatorTicket.update({
-      where: { id: patch.id },
-      data: { status: patch.status },
-    });
+    await transitionTicket(patch.id, patch.from, patch.status);
   }
   for (const patch of predictionUpdates) {
     await prisma.prediction.update({

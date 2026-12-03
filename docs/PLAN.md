@@ -51,7 +51,7 @@ https://careweapredictions-v2.vercel.app (Vercel Hobby, equipo LCW, región `gru
 | Transiciones de página | **`<ViewTransition>` de React** (App Router, sin flag) en `app/template.tsx` | F2: gana a `AnimatePresence`, que necesita congelar el router para animar la salida. Clase `.page`: sale en 150 ms, entra en 240 ms, sin bloquear clics |
 | Validación de respuestas en el cliente | **zod** (ya instalada) | F2: el header valida `/api/bankroll` y `/api/quota` antes de mostrar nada |
 | PWA | **`app/manifest.ts` nativo de Next**, sin service worker | **F2: Serwist descartado, sin modo offline.** Chromium ya no exige service worker para instalar (`beforeinstallprompt` dispara sin él). Picks, cuotas y bankroll son datos vivos: mostrarlos cacheados sin conexión podría llevar a apostar con información vieja. Se revisa solo si aparece un caso de uso real |
-| App nativa | **Tauri 2** (Windows .msi + Android .apk) en F8 | Requiere instalar Rust + Android SDK/NDK |
+| App nativa | **Tauri 2** (Windows .msi + Android .apk) en F12 | Requiere instalar Rust + Android SDK/NDK |
 | Tests e2e | **Playwright** (`@playwright/test`) proyectos Desktop Edge + Pixel 7 | Agente: `@playwright/cli` con skills. F6: Chromium empaquetado con el viewport y UA de Edge (mismo motor Blink), contra un build de producción con fixtures |
 | Accesibilidad automática | **`@axe-core/playwright`** (F6, devDependency) | Nada instalado la cubría: `axe-core` venía suelto como dependencia transitiva, sin integración con Playwright. Lighthouse no corre `label-content-name-mismatch` |
 | Mapa del código | **Graphify** (`graphifyy`, skill de proyecto) | Para navegar el backend sin re-leer todo |
@@ -143,6 +143,9 @@ mínimo 4.5 para texto, 3 para `ring`):**
 ---
 
 ## Fases
+
+**Objetivo del plan:** ganar dinero de forma verificable. El éxito se mide con CLV positivo sostenido y ROI real
+sobre un bankroll registrado. Lo que no aporta a eso va después.
 
 Cada fase termina con: commit(s) en `main` firmados por Jaime-SC, `docs/PLAN.md` actualizado
 (checklist marcado) y una nota de cierre en la sección **Bitácora**.
@@ -245,7 +248,42 @@ crons a lo más diarios y con hasta 59 min de desfase, `maxDuration` ≤ 300 s, 
 - [x] 6. Verificación con crons activos (24–48 h): liquidación sin duplicar, bankroll quieto, filas nuevas
 - [x] 7. Repo v1 legacy y archivado, sección Repo actualizada, plan de rollback en la Bitácora
 
-### F8 — Apps nativas (Tauri 2)
+### F8 — Libro de bankroll (base de todo)
+**Regla:** el bankroll es el saldo real de Jaime y cambia solo con apuestas liquidadas y movimientos que él registra.
+Reemplaza la regla de F3 ("los crons no tocan el bankroll"). Escrituras en bankroll o liquidación: sí de Jaime en el
+chat, test antes del deploy, sin backfill automático. Sin esto, ROI y drawdown no sirven para decidir nada.
+- [x] 1. Diagnóstico solo lectura: por qué `cron/settle` y `bets/sync-outcomes` no acreditan ganancias; cuántas apuestas ganadas quedaron sin acreditar y cuánto suman
+- [x] 2. Acreditar el pago al liquidar (stake × cuota), una vez por ticket, con test de doble liquidación
+- [ ] 3. Ganancias ya liquidadas: un solo ajuste explícito aprobado por Jaime
+- [ ] 4. Movimientos manuales (depósito, retiro, corrección) con motivo, tabla propia, `PUT /api/bankroll` con el passcode de F3
+- [ ] 5. Verificación: el saldo de la app cuadra con la casa de apuestas; anotar en la Bitácora el ROI y drawdown recalculados
+
+### F9 — Prueba de ventaja y control de riesgo (go / no-go)
+**Objetivo de esta fase:** saber si hay ventaja real antes de arriesgar más. Mientras no pase el criterio, el stake
+real se mantiene al mínimo que Jaime fije.
+- [ ] 1. Medición del CLV confiable: capturar la cuota cerca del kickoff (hoy ~6 h antes; solo 134 de 416 caen en la ventana) y decidir si los empates cuentan como fallo (hoy sí en `computeClvRate`)
+- [ ] 2. Línea base congelada (versión, Brier, calibración, CLV, fecha) para comparar cada cambio
+- [ ] 3. Criterio de go fijado antes de medir: CLV medio positivo con n ≥ 100 liquidadas, Brier mejor que la línea base fuera de muestra, calibración dentro de ±3 pp por mercado con n suficiente
+- [ ] 4. Criterio de parada (kill switch): si tras 100 liquidadas el CLV es ≤ 0 o el Brier empeora, el stake real se detiene y se revisa el modelo
+- [ ] 5. Control de riesgo con Jaime: fracción de Kelly (hoy 25 %), tope por apuesta, tope de pérdida mensual en % del bankroll
+- [ ] 6. Readiness de F4 en verde antes de subir stakes
+
+### F10 — Mejoras del modelo, una por una
+**Regla:** cada cambio tiene hipótesis, criterio escrito antes y backtest sobre picks liquidados con fecha de corte.
+Solo entra si pasa el criterio de F9 fuera de muestra. Un cambio a la vez, en la Bitácora.
+- [ ] 1. Cola de candidatos ordenada por impacto esperado: cuota de cierre como señal, alineaciones y lesiones, forma reciente ponderada por rival
+- [ ] 2. Por cada candidato: backtest, decisión (aplicar o descartar) y registro en la Bitácora
+- [ ] 3. Revisar cada mes si el ROI real sigue la línea de CLV; si no, el problema está en la ejecución (cuota tomada, stake), no en el modelo
+
+### F11 — IA como apoyo (opcional, solo si aporta)
+**Regla:** la IA explica y propone señales; no decide la apuesta. Entra solo si una mejora con IA pasa el criterio de
+F9 frente al modelo sin IA. Presupuesto mensual de API con tope, y botón para apagarla.
+- [ ] 1. Alcance acordado con Jaime: (a) explicar el pick, (b) proponer una señal para F10 (lesiones, noticias), no el stake
+- [ ] 2. Llamada desde el servidor (`lib/ai/`, rutas `app/api/**`), modelo y precios vía skill `claude-api`, clave cargada por Jaime
+- [ ] 3. Salida validada con zod; si falla, se muestra el pick sin IA
+- [ ] 4. Tabla de sugerencias con modelo, prompt versionado, costo y resultado; medición contra el modelo sin IA durante 100 apuestas liquidadas
+
+### F12 — Apps nativas (Tauri 2) — al final, no mejora las ganancias
 - [ ] Instalar Rust, Tauri CLI, Android SDK + NDK
 - [ ] Shell Tauri que carga la app desplegada (el backend vive en Vercel)
 - [ ] Build Windows (`.msi`) y Android (`.apk`), iconos y splash con la paleta
@@ -1009,7 +1047,7 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   2. **Un deploy malo:** Vercel → Deployments → el deploy anterior → Instant Rollback.
   3. **Volver al v1:** `gh repo unarchive Jaime-SC/CareWeaPredictions`, revertir `165a8bf` y correrlo en local como antes.
      **Nunca con los crons de la v2 encendidos.** El v1 ignora la columna `singleKey`, así que la migración puede quedarse.
-- **Pendientes para F8 (o de Jaime):**
+- **Pendientes para F12 (o de Jaime):**
   - Cambiar la clave de API-Football cuando Jaime lo decida.
   - Pasada real con NVDA y TalkBack (F6), sin prioridad.
   - Árbitros: agregar desde `RefereeMatchRecord` antes de su primer run real (F5).
@@ -1017,3 +1055,33 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   - Un ticket del 2026-11-29 se escribió sin `singleKey` desde un proceso local con el reloj adelantado: no correr el v1
     ni `next dev` contra Neon con los crons de la v2 activos.
   - Una entrada de bitácora de F7 escrita fuera de esta sesión estaba desactualizada y se descartó.
+
+### 2026-12-02 — F8 en curso: diagnóstico (paso 1, solo lectura)
+- **Rama:** `f8-bankroll` desde `main` (F7 fusionada). Tauri pasa a F12 por decisión de Jaime: primero el bankroll.
+- **Causa:** el stake se descuenta al registrar (`app/_server/source.ts` → `debitBankrollTotal`), pero nada acredita al
+  liquidar. `settlePendingTickets` (`lib/settlement.ts`, usado por `cron/settle` y `api/settle`) y
+  `syncOutcomesFromHistory` (`lib/bet-db.ts`, usado por `bets/sync-outcomes`) solo cambian `status`; ninguno llama a
+  `adjustBankrollTotal`. `refundBankrollTotal` solo corre si el registro falla. Los VOID tampoco devuelven el stake.
+- **Neon (SELECT, sin escrituras), `AccumulatorTicket` al 2026-12-02:**
+
+  | Estado | Tickets | Stake (CLP) | Pago (CLP) |
+  |---|---|---|---|
+  | WON | 365 (361 Segura, 4 Diversión) | 44.777 | 66.060 |
+  | LOST | 154 Segura (más los de Diversión) | 23.646 (Segura) | 0 |
+  | VOID | 6 Segura | 450 | 450 |
+  | PENDING | 3 Segura | 5.475 | 9.481 |
+
+  - Desde el corte de la v2 (2026-11-29 16:00 UTC): **1 WON sin acreditar, pago 5.250 CLP.**
+  - Antes del corte: 364 WON (pago 60.810) y 6 VOID (450). No se sabe si el cliente del v1 los acreditaba con
+    `PATCH /api/bankroll {delta}`: lo confirma Jaime antes del ajuste del paso 3.
+  - `BankrollSettings.totalBankroll` = **25 CLP** (actualizado 2026-12-02 17:28 UTC, con el último registro).
+- **Paso 2 (código, sin deploy):** `transitionTicket` en `lib/bankroll-db.ts` cambia el estado del ticket solo si sigue en
+  el estado leído y aplica la diferencia al bankroll en la **misma sentencia SQL** (CTE; Neon HTTP no admite
+  transacciones). WON vale `payoutCLP`, VOID devuelve el stake, LOST 0; una corrección (WON → LOST) resta lo acreditado.
+  Tickets con `stakeCLP` 0 nunca se debitaron y no mueven el bankroll. Lo usan `settlePendingTickets` y
+  `syncOutcomesFromHistory`: una segunda liquidación del mismo ticket no hace nada.
+- **Test de doble liquidación:** `scripts/verify-settlement-credit.ts`. Escribe, así que se niega a correr contra el host
+  de `.env` / `.env.local` (comprobado). Corre contra una rama de Neon que crea Jaime, con la URL en `.env.branch.local`
+  (ignorado por git). **Pasó el 2026-12-02** contra la rama `f8-test` (expira sola en 24 h): doble liquidación
+  por los dos caminos, WON → LOST, LOST → VOID y stake 0.
+
