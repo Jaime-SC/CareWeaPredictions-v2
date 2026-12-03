@@ -1090,4 +1090,10 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   apuestas pendientes (5.475 CLP de stake) ya estaban descontadas y se acreditan solas al liquidarse. El v1 no acreditaba
   solo (Jaime sumaba los pagos a mano en `bankroll-header.tsx`), así que las 364 ganadas anteriores al corte no se
   reconstruyen: el ajuste a saldo real las reemplaza. Este ajuste no queda en una tabla: la de movimientos llega en el paso 4.
+- **Paso 4 (código):** tabla `BankrollMovement` (tipo, monto con signo, motivo, saldo resultante, fecha), migración aditiva
+  `20261203120000_bankroll_movement`. `recordBankrollMovement` mueve el saldo y escribe la fila en una sola sentencia;
+  rechaza lo que deje el bankroll bajo 0. `PUT /api/bankroll` recibe `{ kind: DEPOSIT | WITHDRAWAL | CORRECTION,
+  amountCLP, reason }` validado con zod, con la cookie del passcode de F3 o el bearer. `PATCH` pierde `set` y `adjust`
+  y su `patch` ignora `totalBankroll`: el saldo ya no cambia sin registro. Probado en la rama `f8-test-2` (la primera
+  expiró): depósito, retiro bajo 0 rechazado, corrección negativa, una fila por movimiento aplicado.
 
