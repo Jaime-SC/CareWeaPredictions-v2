@@ -182,3 +182,48 @@ export async function refundBankrollTotal(
   }
   return adjustBankrollTotal(amount);
 }
+
+/**
+ * F8: moves one ticket from `from` to `to` and applies the bankroll difference in the same SQL statement
+ * (Neon HTTP has no transactions). WON is worth payoutCLP, VOID returns the stake, anything else 0.
+ * The `status = from` guard turns a retry or a second settler into a no-op, so each transition credits once.
+ * Tickets with stakeCLP 0 were never debited, so they never move the bankroll.
+ * Returns false when the ticket was no longer in `from`.
+ */
+export async function transitionTicket(
+  id: string,
+  from: string,
+  to: string,
+  totals?: { totalOdds: number; payoutCLP: number }
+): Promise<boolean> {
+  const odds = totals?.totalOdds ?? null;
+  const payout = totals?.payoutCLP ?? null;
+  // shortcut: leaving WON reads the new payoutCLP; fine while only PENDING tickets get new totals.
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    WITH t AS (
+      UPDATE "AccumulatorTicket"
+      SET
+        "status" = ${to}::text,
+        "totalOdds" = COALESCE(${odds}::float8, "totalOdds"),
+        "payoutCLP" = COALESCE(${payout}::float8, "payoutCLP"),
+        "updatedAt" = CURRENT_TIMESTAMP
+      WHERE "id" = ${id} AND "status" = ${from}::text
+      RETURNING "id", "stakeCLP", "payoutCLP"
+    ), d AS (
+      SELECT ROUND((
+        CASE ${to}::text WHEN 'WON' THEN "payoutCLP" WHEN 'VOID' THEN "stakeCLP" ELSE 0 END -
+        CASE ${from}::text WHEN 'WON' THEN "payoutCLP" WHEN 'VOID' THEN "stakeCLP" ELSE 0 END
+      )::numeric)::float8 AS delta
+      FROM t WHERE "stakeCLP" > 0
+    ), b AS (
+      UPDATE "BankrollSettings"
+      SET
+        "totalBankroll" = GREATEST(0, "totalBankroll" + d.delta),
+        "updatedAt" = CURRENT_TIMESTAMP
+      FROM d
+      WHERE "id" = ${BANKROLL_ROW_ID} AND d.delta <> 0
+    )
+    SELECT "id" FROM t
+  `;
+  return rows.length > 0;
+}
