@@ -1096,4 +1096,6 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   amountCLP, reason }` validado con zod, con la cookie del passcode de F3 o el bearer. `PATCH` pierde `set` y `adjust`
   y su `patch` ignora `totalBankroll`: el saldo ya no cambia sin registro. Probado en la rama `f8-test-2` (la primera
   expiró): depósito, retiro bajo 0 rechazado, corrección negativa, una fila por movimiento aplicado.
+- **Migración en producción (aprobada por Jaime):** 2026-12-03, `20261203120000_bankroll_movement` aplicada en Neon antes del
+  merge del código.
 
