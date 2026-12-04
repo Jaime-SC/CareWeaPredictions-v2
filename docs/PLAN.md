@@ -1156,3 +1156,19 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
 - **Parada (kill switch):** desde que haya 100 selecciones y 100 muestras de CLV fuera de muestra, si el CLV medio es
   **≤ 0** o el Brier es **mayor** que el de la línea base, se detiene el stake real y se revisa el modelo (F10). Se
   evalúa con el mismo comando al cruzar 100 y luego una vez por semana.
+
+#### Línea base congelada (paso 2) — 2026-12-03, código `dd90183`
+`npx tsx scripts/analyze-calibration.ts --from=2026-09-07` (solo lectura sobre Neon), 266 selecciones WON/LOST:
+
+| | n | p modelo | implícita | acierto | sesgo pp | Brier |
+|---|---|---|---|---|---|---|
+| **Total** | 266 | 89,4 | 66,2 | 63,5 | +25,9 | **0,2991** |
+| over_2_5 | 62 | 89,6 | 65,2 | 64,5 | +25,1 | 0,2896 |
+| ht_over_0_5 | 40 | 90,0 | 69,3 | 75,0 | +15,0 | 0,2188 |
+| over_1_5 | 38 | 90,1 | 66,2 | 68,4 | +21,7 | 0,2580 |
+| 1x | 33 | 90,4 | 67,5 | 57,6 | +32,8 | 0,3532 |
+| resto (12 mercados, n < 30) | 93 | | | | | |
+
+- **CLV antes del arreglo:** 117 cierres desde el 07-09, 44 en la ventana, **100 % iguales a la cuota tomada**; 11 muestras
+  válidas, todas empates: **CLV medio 0,00 %, 0 comparables**. Hoy no hay medición real del CLV.
+- Ningún mercado con n ≥ 30 está dentro de ±3 pp: el criterio de calibración no se cumple en la línea base.
