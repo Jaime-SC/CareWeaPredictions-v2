@@ -62,6 +62,7 @@ function fitPlatt(picks: Array<{ p: number; won: boolean }>): { a: number; b: nu
 async function main(): Promise<void> {
   const { prisma } = await import("../lib/db");
   const m = await import("../lib/probability-calibration");
+  const pm = await import("../lib/pro-metrics");
 
   const rows = await prisma.prediction.findMany({
     where: { outcome: { in: ["WON", "LOST"] } },
@@ -117,7 +118,9 @@ async function main(): Promise<void> {
   table("Reliability por tramo de p (todas)", by((p) => m.probabilityBin(p.p)));
 
   // CLV diagnosis: when was the "closing" line captured, and how often did it not move?
-  const clv = rows.filter((r) => r.closingOdds != null && r.closingOddsAt != null);
+  const clv = rows.filter(
+    (r) => r.closingOdds != null && r.closingOddsAt != null && r.fixture.matchDate.getTime() >= from
+  );
   const lagMin = (r: (typeof clv)[number]) =>
     (r.closingOddsAt!.getTime() - r.createdAt.getTime()) / 60_000;
   const beforeKoMin = (r: (typeof clv)[number]) =>
@@ -132,6 +135,19 @@ async function main(): Promise<void> {
   console.log(`- Mediana minutos captura → kickoff: ${median(clv.map(beforeKoMin)).toFixed(0)}`);
   console.log(`- Cuota tomada = cierre (±0,01): ${same.length} (${pct(same.length / Math.max(1, clv.length))} %)`);
   console.log(`- Batieron el cierre: ${clv.filter((r) => r.odds > r.closingOdds! + 0.01).length}; peor que el cierre: ${clv.filter((r) => r.odds < r.closingOdds! - 0.01).length}`);
+  // F9 go/stop metric: same sample rule as /salud (isValidClvSample), CLV = taken / close − 1.
+  const legs = clv
+    .map((r) => ({
+      takenOdds: r.odds,
+      closingOdds: r.closingOdds!,
+      createdAtMs: r.createdAt.getTime(),
+      closingOddsAtMs: r.closingOddsAt!.getTime(),
+      kickoffMs: r.fixture.matchDate.getTime(),
+    }))
+    .filter(pm.isValidClvSample);
+  const rate = pm.computeClvRate(legs);
+  const meanClv = legs.reduce((a, l) => a + l.takenOdds / l.closingOdds - 1, 0) / Math.max(1, legs.length);
+  console.log(`- Muestras válidas (regla de /salud): ${legs.length}; CLV medio ${legs.length ? (meanClv * 100).toFixed(2) + " %" : "—"}; baten ${rate.beats} de ${rate.compared} (empates ${rate.pushes})`);
 
   // Out-of-sample: fit on kickoff < split, score on kickoff >= split (several splits).
   for (const day of arg("splits", "2026-09-01,2026-09-15,2026-10-01").split(",")) {
