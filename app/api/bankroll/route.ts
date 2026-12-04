@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { hasWriteAccess } from "@/app/_server/access";
 import { errorMessage, jsonError } from "@/lib/api-response";
-import { requireMutationAuth } from "@/lib/auth";
+import { authorizeBearerSecret, requireMutationAuth, unauthorizedJson } from "@/lib/auth";
 import {
-  adjustBankrollTotal,
   debitBankrollTotal,
   getOrCreateBankroll,
   patchBankrollSettings,
-  putBankroll,
+  recordBankrollMovement,
   refundBankrollTotal,
-  setBankrollTotal,
   type BankrollRow,
 } from "@/lib/bankroll-db";
 
@@ -44,37 +44,53 @@ export async function GET() {
   }
 }
 
+// Trust boundary: whole CLP, at most 100M, and a reason. Only a correction may be negative.
+const Movement = z
+  .object({
+    kind: z.enum(["DEPOSIT", "WITHDRAWAL", "CORRECTION"]),
+    amountCLP: z.number().int().min(-100_000_000).max(100_000_000).refine((n) => n !== 0),
+    reason: z.string().trim().min(3).max(200),
+  })
+  .refine((m) => m.kind === "CORRECTION" || m.amountCLP > 0, { path: ["amountCLP"] });
+
 /**
- * PUT /api/bankroll — replace full settings.
+ * PUT /api/bankroll — F8: register a manual movement (deposit, withdrawal, correction) with its reason.
+ * Same write gate as the UI (the F3 passcode cookie), or the bearer secret for scripts.
+ * Body: { kind, amountCLP, reason }. 409 when a withdrawal or correction would leave the bankroll below 0.
  */
 export async function PUT(request: NextRequest) {
-  const denied = requireMutationAuth(request);
-  if (denied) return denied;
+  if (!authorizeBearerSecret(request) && !(await hasWriteAccess())) return unauthorizedJson();
 
   try {
-    const body = await request.json().catch(() => null);
-    if (!body || typeof body !== "object") {
-      return jsonError("Body inválido.", 400);
+    const parsed = Movement.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) {
+      return jsonError("Body inválido: kind, amountCLP (entero, ≠ 0) y reason (3–200).", 400);
     }
-    const row = await putBankroll(body);
-    return jsonSettings(row);
+    const { kind, amountCLP, reason } = parsed.data;
+    const result = await recordBankrollMovement(kind, amountCLP, reason);
+    if (!result.ok) {
+      return NextResponse.json(
+        { success: false as const, error: "El bankroll no puede quedar bajo 0.", reason: result.reason },
+        { status: 409 }
+      );
+    }
+    return jsonSettings(result.settings);
   } catch (error) {
     console.error("[api/bankroll PUT]", error);
     return jsonError(
-      errorMessage(error, "Error al guardar la banca.")
+      errorMessage(error, "Error al registrar el movimiento.")
     );
   }
 }
 
 type PatchBody =
-  | { op: "set"; totalBankroll: number }
-  | { op: "adjust"; delta: number }
   | { op: "debit"; amount: number }
   | { op: "refund"; amount: number }
   | { op: "patch"; totalBankroll?: number; currency?: string; minBookmakerStake?: number; maxRiskSingle?: number; maxRiskParlay?: number };
 
 /**
- * PATCH /api/bankroll — atomic set / adjust / debit / refund / patch.
+ * PATCH /api/bankroll — atomic debit / refund / settings patch.
+ * F8: "set" and "adjust" are gone, and patch ignores totalBankroll: the balance moves only with bets and PUT movements.
  */
 export async function PATCH(request: NextRequest) {
   const denied = requireMutationAuth(request);
@@ -87,18 +103,6 @@ export async function PATCH(request: NextRequest) {
     }
 
     switch (body.op) {
-      case "set": {
-        if (typeof body.totalBankroll !== "number") {
-          return jsonError("Body inválido: totalBankroll.", 400);
-        }
-        return jsonSettings(await setBankrollTotal(body.totalBankroll));
-      }
-      case "adjust": {
-        if (typeof body.delta !== "number") {
-          return jsonError("Body inválido: delta.", 400);
-        }
-        return jsonSettings(await adjustBankrollTotal(body.delta));
-      }
       case "debit": {
         if (typeof body.amount !== "number") {
           return jsonError("Body inválido: amount.", 400);
@@ -133,7 +137,7 @@ export async function PATCH(request: NextRequest) {
         return jsonSettings(await refundBankrollTotal(body.amount));
       }
       case "patch": {
-        const { op: _op, ...patch } = body;
+        const { op: _op, totalBankroll: _total, ...patch } = body;
         return jsonSettings(await patchBankrollSettings(patch));
       }
       default:

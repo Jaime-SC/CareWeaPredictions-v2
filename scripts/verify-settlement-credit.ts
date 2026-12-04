@@ -1,10 +1,10 @@
 /**
- * F8: settling credits the bankroll once per ticket, even when settled twice.
+ * F8: settling credits the bankroll once per ticket, even when settled twice; manual movements leave a row each.
  * Writes tickets and the bankroll, so it refuses to run against the Neon in .env / .env.local (production).
  * Usage: npx tsx --env-file=.env.branch.local scripts/verify-settlement-credit.ts   (a Neon branch made by Jaime)
  */
 import { readFileSync } from "node:fs";
-import { getOrCreateBankroll, putBankroll, transitionTicket } from "../lib/bankroll-db";
+import { getOrCreateBankroll, putBankroll, recordBankrollMovement, transitionTicket } from "../lib/bankroll-db";
 import { syncOutcomesFromHistory } from "../lib/bet-db";
 import type { HistoryBet } from "../lib/history-tracker";
 import { prisma } from "../lib/db";
@@ -31,6 +31,7 @@ if (prodHosts.length === 0 || prodHosts.includes(target)) {
 async function main() {
   const original = await getOrCreateBankroll();
   const ids: string[] = [];
+  const movementIds: string[] = [];
   const ticket = async (stakeCLP: number) => {
     const t = await prisma.accumulatorTicket.create({
       data: { date: "2099-01-01", mode: "Segura", stakeCLP, totalOdds: 2.5, payoutCLP: stakeCLP * 2.5 },
@@ -62,10 +63,23 @@ async function main() {
     assert(await transitionTicket(free, "PENDING", "WON"), "zero-stake settle applied");
     assert((await total()) === 1100, `zero-stake ticket moved the bankroll, got ${await total()}`);
 
+    // Manual movements: each one moves the balance and leaves its row, in one statement.
+    const dep = await recordBankrollMovement("DEPOSIT", 500, "verify deposit");
+    assert(dep.ok && dep.settings.totalBankroll === 1600, "deposit adds");
+    const wd = await recordBankrollMovement("WITHDRAWAL", 5000, "verify overdraw");
+    assert(!wd.ok && (await total()) === 1600, "overdraw refused, balance kept");
+    const fix = await recordBankrollMovement("CORRECTION", -100, "verify correction");
+    assert(fix.ok && fix.settings.totalBankroll === 1500, "correction applies its sign");
+    const rows = await prisma.bankrollMovement.findMany({ where: { reason: { startsWith: "verify " } } });
+    movementIds.push(...rows.map((r) => r.id));
+    assert(rows.length === 2, `one row per applied movement, got ${rows.length}`);
+    assert(rows.some((r) => r.amountCLP === -100 && r.balanceAfter === 1500), "row carries the signed amount and balance");
+
     console.log("verify-settlement-credit: ok");
   } finally {
     // One by one: Prisma wraps deleteMany in a transaction, which Neon HTTP rejects.
     for (const id of ids) await prisma.accumulatorTicket.delete({ where: { id } });
+    for (const id of movementIds) await prisma.bankrollMovement.delete({ where: { id } });
     await putBankroll(original);
     await prisma.$disconnect();
   }

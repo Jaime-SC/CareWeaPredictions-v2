@@ -254,7 +254,7 @@ Reemplaza la regla de F3 ("los crons no tocan el bankroll"). Escrituras en bankr
 chat, test antes del deploy, sin backfill automático. Sin esto, ROI y drawdown no sirven para decidir nada.
 - [x] 1. Diagnóstico solo lectura: por qué `cron/settle` y `bets/sync-outcomes` no acreditan ganancias; cuántas apuestas ganadas quedaron sin acreditar y cuánto suman
 - [x] 2. Acreditar el pago al liquidar (stake × cuota), una vez por ticket, con test de doble liquidación
-- [ ] 3. Ganancias ya liquidadas: un solo ajuste explícito aprobado por Jaime
+- [x] 3. Ganancias ya liquidadas: un solo ajuste explícito aprobado por Jaime
 - [ ] 4. Movimientos manuales (depósito, retiro, corrección) con motivo, tabla propia, `PUT /api/bankroll` con el passcode de F3
 - [ ] 5. Verificación: el saldo de la app cuadra con la casa de apuestas; anotar en la Bitácora el ROI y drawdown recalculados
 
@@ -1084,4 +1084,18 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   de `.env` / `.env.local` (comprobado). Corre contra una rama de Neon que crea Jaime, con la URL en `.env.branch.local`
   (ignorado por git). **Pasó el 2026-12-02** contra la rama `f8-test` (expira sola en 24 h): doble liquidación
   por los dos caminos, WON → LOST, LOST → VOID y stake 0.
+- **Paso 2 desplegado:** PR #12 fusionado (`e34c8f5`), CI y e2e en verde, deploy de producción completo.
+- **Paso 3, ajuste único (aprobado por Jaime en el chat):** 2026-12-03 00:10 UTC, `totalBankroll` 25 → **9.623 CLP**, con
+  `setBankrollTotal` después del deploy. 9.623 es el saldo disponible que Jaime leyó en su cuenta de la casa; las 3
+  apuestas pendientes (5.475 CLP de stake) ya estaban descontadas y se acreditan solas al liquidarse. El v1 no acreditaba
+  solo (Jaime sumaba los pagos a mano en `bankroll-header.tsx`), así que las 364 ganadas anteriores al corte no se
+  reconstruyen: el ajuste a saldo real las reemplaza. Este ajuste no queda en una tabla: la de movimientos llega en el paso 4.
+- **Paso 4 (código):** tabla `BankrollMovement` (tipo, monto con signo, motivo, saldo resultante, fecha), migración aditiva
+  `20261203120000_bankroll_movement`. `recordBankrollMovement` mueve el saldo y escribe la fila en una sola sentencia;
+  rechaza lo que deje el bankroll bajo 0. `PUT /api/bankroll` recibe `{ kind: DEPOSIT | WITHDRAWAL | CORRECTION,
+  amountCLP, reason }` validado con zod, con la cookie del passcode de F3 o el bearer. `PATCH` pierde `set` y `adjust`
+  y su `patch` ignora `totalBankroll`: el saldo ya no cambia sin registro. Probado en la rama `f8-test-2` (la primera
+  expiró): depósito, retiro bajo 0 rechazado, corrección negativa, una fila por movimiento aplicado.
+- **Migración en producción (aprobada por Jaime):** 2026-12-03, `20261203120000_bankroll_movement` aplicada en Neon antes del
+  merge del código.
 

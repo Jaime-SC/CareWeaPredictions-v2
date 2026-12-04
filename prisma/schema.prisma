@@ -111,6 +111,20 @@ model ApiQuotaDaily {
   updatedAt  DateTime @updatedAt
 }
 
+/// F8: manual bankroll movements. The row and its balance change land in one SQL statement (lib/bankroll-db.ts).
+model BankrollMovement {
+  id           String   @id @default(cuid())
+  /// DEPOSIT | WITHDRAWAL | CORRECTION
+  kind         String
+  /// Signed change applied to BankrollSettings.totalBankroll
+  amountCLP    Float
+  reason       String
+  balanceAfter Float
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+}
+
 /// Single-tenant bankroll (id = "default")
 model BankrollSettings {
   id                String   @id

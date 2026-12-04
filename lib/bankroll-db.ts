@@ -227,3 +227,39 @@ export async function transitionTicket(
   `;
   return rows.length > 0;
 }
+
+export type MovementKind = "DEPOSIT" | "WITHDRAWAL" | "CORRECTION";
+
+export type MovementResult =
+  | { ok: true; settings: BankrollRow }
+  | { ok: false; settings: BankrollRow; reason: "insufficient" };
+
+/**
+ * F8: a manual movement Jaime registers. DEPOSIT and WITHDRAWAL take a positive amount; CORRECTION is signed.
+ * The balance change and its BankrollMovement row are one SQL statement, so neither lands without the other.
+ * Refused, with nothing written, when it would leave the bankroll below 0.
+ */
+export async function recordBankrollMovement(
+  kind: MovementKind,
+  amountCLP: number,
+  reason: string
+): Promise<MovementResult> {
+  await getOrCreateBankroll();
+  const delta = roundCLP(kind === "WITHDRAWAL" ? -amountCLP : amountCLP);
+  const rows = await prisma.$queryRaw<DbRow[]>`
+    WITH b AS (
+      UPDATE "BankrollSettings"
+      SET
+        "totalBankroll" = "totalBankroll" + ${delta},
+        "updatedAt" = CURRENT_TIMESTAMP
+      WHERE "id" = ${BANKROLL_ROW_ID} AND "totalBankroll" + ${delta} >= 0
+      RETURNING *
+    ), m AS (
+      INSERT INTO "BankrollMovement" ("id", "kind", "amountCLP", "reason", "balanceAfter")
+      SELECT gen_random_uuid()::text, ${kind}, ${delta}, ${reason}, "totalBankroll" FROM b
+    )
+    SELECT * FROM b
+  `;
+  if (rows[0]) return { ok: true, settings: toRow(rows[0]) };
+  return { ok: false, settings: await getOrCreateBankroll(), reason: "insufficient" };
+}
