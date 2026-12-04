@@ -3,23 +3,44 @@ name: closing-odds
 # F7: Vercel Hobby only runs daily crons, and the closing line has to be taken near kickoff.
 # Calls /api/cron/closing-odds on the v2 (BASE_URL) with the CRON_SECRET bearer.
 # Spends one API-Football /odds call per page per fixture with a PENDING pick in the next 40 min.
+# F9 (approved by Jaime 2026-12-03): GitHub dropped ~97 % of the */30 runs, so one run loops every 30 min for
+# ~5 h and then dispatches the next one (GITHUB_TOKEN may trigger workflow_dispatch). The schedule only restarts a
+# broken chain; concurrency keeps a single chain. Stop it with `gh workflow disable closing-odds`.
 on:
   workflow_dispatch:
   schedule:
-    - cron: "*/30 * * * *" # F7 step 5, approved; GitHub may start runs late
+    - cron: "17 */3 * * *"
+
+concurrency:
+  group: closing-odds
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: read
 
 jobs:
   capture:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 340
     steps:
-      - name: Capture closing odds
+      - name: Capture closing odds every 30 min
         env:
           BASE_URL: ${{ secrets.BASE_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           test -n "$BASE_URL" && test -n "$CRON_SECRET"
-          # Anything but 200 fails the run: a 302 (Vercel Authentication) used to pass `curl --fail` silently.
-          code=$(curl -sS -o body.json -w "%{http_code}" -X POST -H "Authorization: Bearer $CRON_SECRET" "${BASE_URL%/}/api/cron/closing-odds")
-          cat body.json; echo
-          test "$code" = 200
+          fails=0
+          for i in $(seq 1 11); do
+            # Anything but 200 counts as a failure: a 302 (Vercel Authentication) used to pass `curl --fail` silently.
+            code=$(curl -sS -o body.json -w "%{http_code}" -X POST -H "Authorization: Bearer $CRON_SECRET" "${BASE_URL%/}/api/cron/closing-odds" || echo 000)
+            echo "$(date -u +%H:%M) $code $(cat body.json 2>/dev/null)"
+            [ "$code" = 200 ] || fails=$((fails + 1))
+            if [ "$i" -lt 11 ]; then sleep 1800; fi
+          done
+          test "$fails" -eq 0
+      - name: Start the next run
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run closing-odds.yml --ref main -R "${{ github.repository }}"

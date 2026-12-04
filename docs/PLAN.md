@@ -1172,3 +1172,10 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
 - **CLV antes del arreglo:** 117 cierres desde el 07-09, 44 en la ventana, **100 % iguales a la cuota tomada**; 11 muestras
   válidas, todas empates: **CLV medio 0,00 %, 0 comparables**. Hoy no hay medición real del CLV.
 - Ningún mercado con n ≥ 30 está dentro de ±3 pp: el criterio de calibración no se cumple en la línea base.
+
+#### Arreglo de la captura (paso 1) — aprobado por Jaime en el chat, 2026-12-03 (opción A)
+- `closing-odds.yml`: cada corrida llama a la ruta 11 veces, una cada 30 min (~5 h), y al terminar lanza la
+  siguiente con `workflow_dispatch` (`GITHUB_TOKEN`, `actions: write`). `concurrency` deja una sola cadena; el
+  horario `17 */3 * * *` solo la reinicia si se corta. Ruta, ventana de 40 min y escritura en la BD sin cambios.
+- **Escribe en Neon** (`Prediction.closingOdds`) desde que se fusiona en `main`. Cuota esperada: ≈ 10–20 consultas
+  `/odds` por día. Para apagarla: `gh workflow disable closing-odds` (corta también la cadena).
