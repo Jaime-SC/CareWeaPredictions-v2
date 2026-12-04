@@ -258,15 +258,15 @@ chat, test antes del deploy, sin backfill automático. Sin esto, ROI y drawdown 
 - [x] 4. Movimientos manuales (depósito, retiro, corrección) con motivo, tabla propia, `PUT /api/bankroll` con el passcode de F3
 - [x] 5. Verificación: el saldo de la app cuadra con la casa de apuestas; anotar en la Bitácora el ROI y drawdown recalculados
 
-### F9 — Prueba de ventaja y control de riesgo (go / no-go)
+### F9 — Prueba de ventaja y control de riesgo (go / no-go) ✅ (veredicto: no decidido)
 **Objetivo de esta fase:** saber si hay ventaja real antes de arriesgar más. Mientras no pase el criterio, el stake
 real se mantiene al mínimo que Jaime fije.
-- [ ] 1. Medición del CLV confiable: capturar la cuota cerca del kickoff (hoy ~6 h antes; solo 134 de 416 caen en la ventana) y decidir si los empates cuentan como fallo (**regla:** no cuentan; F7 los saca de `compared`, verify en `verify-pro-metrics`)
-- [ ] 2. Línea base congelada (versión, Brier, calibración, CLV, fecha) para comparar cada cambio
-- [ ] 3. Criterio de go fijado antes de medir: CLV medio positivo con n ≥ 100 liquidadas, Brier mejor que la línea base fuera de muestra, calibración dentro de ±3 pp por mercado con n suficiente
-- [ ] 4. Criterio de parada (kill switch): si tras 100 liquidadas el CLV es ≤ 0 o el Brier empeora, el stake real se detiene y se revisa el modelo
-- [ ] 5. Control de riesgo con Jaime: fracción de Kelly (hoy 25 %), tope por apuesta, tope de pérdida mensual en % del bankroll
-- [ ] 6. Readiness de F4 en verde antes de subir stakes
+- [x] 1. Medición del CLV confiable: capturar la cuota cerca del kickoff (hoy ~6 h antes; solo 134 de 416 caen en la ventana) y decidir si los empates cuentan como fallo (**regla:** no cuentan; F7 los saca de `compared`, verify en `verify-pro-metrics`)
+- [x] 2. Línea base congelada (versión, Brier, calibración, CLV, fecha) para comparar cada cambio
+- [x] 3. Criterio de go fijado antes de medir: CLV medio positivo con n ≥ 100 liquidadas, Brier mejor que la línea base fuera de muestra, calibración dentro de ±3 pp por mercado con n suficiente
+- [x] 4. Criterio de parada (kill switch): si tras 100 liquidadas el CLV es ≤ 0 o el Brier empeora, el stake real se detiene y se revisa el modelo (a mano, revisión semanal)
+- [x] 5. ~~Control de riesgo con Jaime: fracción de Kelly (hoy 25 %), tope por apuesta, tope de pérdida mensual en % del bankroll~~ descartado por Jaime (2026-12-04)
+- [x] 6. Readiness de F4 en verde antes de subir stakes (revisado: no pasa, los stakes no suben)
 
 ### F10 — Mejoras del modelo, una por una
 **Regla:** cada cambio tiene hipótesis, criterio escrito antes y backtest sobre picks liquidados con fecha de corte.
@@ -1179,3 +1179,28 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   horario `17 */3 * * *` solo la reinicia si se corta. Ruta, ventana de 40 min y escritura en la BD sin cambios.
 - **Escribe en Neon** (`Prediction.closingOdds`) desde que se fusiona en `main`. Cuota esperada: ≈ 10–20 consultas
   `/odds` por día. Para apagarla: `gh workflow disable closing-odds` (corta también la cadena).
+
+### 2026-12-04 — F9 cerrada
+- **Veredicto: no decidido.** Hay 0 selecciones y 0 muestras de CLV fuera de muestra (kickoff ≥ 2026-12-04); hacen
+  falta 100 de cada una. Al ritmo histórico (~3 selecciones liquidadas por día) se llega a mediados de enero, siempre
+  que la captura de 30 min esté activa.
+- **Criterios** (escritos el 2026-12-03 en `dd90183`, antes de medir): ver "F9 en curso". Sin cambios.
+- **Línea base:** Brier 0,2991, sesgo +25,9 pp, n 266 (`dd90183`, 2026-12-03).
+- **CLV antes del arreglo:** 0 comparables (los 117 cierres desde el 07-09 son iguales a la cuota tomada).
+  **Después:** todavía sin medir. La captura nueva corre desde que se fusiona el PR #15; la primera medición es la
+  revisión semanal.
+- **Kill switch (paso 4), decisión de Jaime:** a mano, sin código. Cada semana se corre
+  `npx tsx scripts/analyze-calibration.ts --from=2026-12-04`; el conteo es acumulado desde el 04-12, no por semana.
+  Con menos de 100 selecciones o 100 CLV válidos no aplica. Si da parada, se avisa a Jaime y se anota aquí, y Jaime
+  deja de registrar apuestas reales hasta revisar el modelo (F10).
+- **Control de riesgo (paso 5):** Jaime lo descarta. El stake sugerido sigue igual (`lib/stake-engine`: Kelly 25 %,
+  tope 2 % por apuesta); sin tope de pérdida mensual ni stake mínimo fijado.
+- **Readiness (paso 6), `/api/analytics/health` en producción, 2026-12-04:** **no listo**, 1 criterio cumplido
+  (muestra: 550 tickets). ROI −1,14 %, profit factor 0,97, p 0,84, CLV 6 de 16 (73 empates), drawdown 103,5 %. No se ajustó.
+- **Escrituras en Neon:** ninguna en F9. La captura de cierres (`Prediction.closingOdds`) que aprobó Jaime empieza
+  al fusionar el PR #15.
+- **API-Football:** 0 consultas nuevas en F9. Con la captura activa se esperan ≈ 10–20 `/odds` por día.
+- **Pendientes:**
+  - Fusionar el PR #15 y confirmar que la primera corrida lanza la siguiente (`gh run list -w closing-odds.yml`).
+  - Revisión semanal del criterio desde el 2026-12-11.
+  - `/salud` muestra el umbral de CLV como "55.00000000000001%" (formato de número, no cambia el criterio).
