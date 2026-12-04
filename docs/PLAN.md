@@ -248,7 +248,7 @@ crons a lo más diarios y con hasta 59 min de desfase, `maxDuration` ≤ 300 s, 
 - [x] 6. Verificación con crons activos (24–48 h): liquidación sin duplicar, bankroll quieto, filas nuevas
 - [x] 7. Repo v1 legacy y archivado, sección Repo actualizada, plan de rollback en la Bitácora
 
-### F8 — Libro de bankroll (base de todo)
+### F8 — Libro de bankroll (base de todo) ✅
 **Regla:** el bankroll es el saldo real de Jaime y cambia solo con apuestas liquidadas y movimientos que él registra.
 Reemplaza la regla de F3 ("los crons no tocan el bankroll"). Escrituras en bankroll o liquidación: sí de Jaime en el
 chat, test antes del deploy, sin backfill automático. Sin esto, ROI y drawdown no sirven para decidir nada.
@@ -256,7 +256,7 @@ chat, test antes del deploy, sin backfill automático. Sin esto, ROI y drawdown 
 - [x] 2. Acreditar el pago al liquidar (stake × cuota), una vez por ticket, con test de doble liquidación
 - [x] 3. Ganancias ya liquidadas: un solo ajuste explícito aprobado por Jaime
 - [x] 4. Movimientos manuales (depósito, retiro, corrección) con motivo, tabla propia, `PUT /api/bankroll` con el passcode de F3
-- [ ] 5. Verificación: el saldo de la app cuadra con la casa de apuestas; anotar en la Bitácora el ROI y drawdown recalculados
+- [x] 5. Verificación: el saldo de la app cuadra con la casa de apuestas; anotar en la Bitácora el ROI y drawdown recalculados
 
 ### F9 — Prueba de ventaja y control de riesgo (go / no-go)
 **Objetivo de esta fase:** saber si hay ventaja real antes de arriesgar más. Mientras no pase el criterio, el stake
@@ -1100,4 +1100,26 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   merge del código.
 - **Paso 4 desplegado:** PR #13 fusionado (`71a3b24`), CI y e2e en verde. Prueba en producción sin escrituras: `PUT` y
   `PATCH set` sin credenciales → 401; `GET` → 9.623 CLP. Falta una pantalla para registrar movimientos: hoy es solo la API.
+
+### 2026-12-03 — F8 cerrada
+- **Qué cambió:** el bankroll es el saldo real. Liquidar acredita el pago una vez por ticket (`transitionTicket`, PR #12);
+  los movimientos manuales quedan en `BankrollMovement` con motivo (`PUT /api/bankroll`, PR #13); `PATCH` ya no puede
+  fijar ni sumar al saldo sin registro.
+- **Cuadre (paso 5):** app **9.623 CLP** = casa de apuestas **9.623 CLP** (Jaime, 2026-12-03), sin apuestas pendientes.
+  Secuencia: 25 → 9.623 (ajuste del paso 3, 00:10 UTC) → 281 (Jaime, a mano, antes del cron: su saldo de 9.623 ya
+  incluía los pagos de dos ganadas del 2-dic) → 9.623 (el cron acreditó 8.650 + 692 a las 08:21 UTC). El cambio a 281
+  pasó por una vía sin registro que el PR #13 cerró; desde ahora cada cambio manual es un `BankrollMovement`.
+- **ROI y drawdown recalculados** (mismo código que `/stats` y `/salud`, al 2026-12-03):
+
+  | | Liquidadas | Ganadas | Stake (CLP) | Neto (CLP) | ROI |
+  |---|---|---|---|---|---|
+  | Historial completo | 550 | 367 (66,7 %) | 76.273 | −871 | **−1,14 %** |
+  | Desde el corte v2 | 5 | 3 | 12.475 | +2.117 | +17,0 % (n = 5, ruido) |
+
+  Drawdown máximo **81,1 %** (10.042 CLP) sobre el bankroll actual. Profit factor 0,97, p-valor 0,84; readiness: no
+  listo para capital real (1 criterio de los exigidos). CLV: 16 comparables, 6 la superan (se mide bien en F9).
+- **Pendientes:**
+  - Pantalla para registrar depósitos, retiros y correcciones (hoy solo la API, con la cookie del passcode).
+  - Borrar la rama de Neon `f8-test-2` (se borra sola en 1 día) y `.env.branch.local`.
+  - F9 parte con stake mínimo: con ROI −1,14 % y p = 0,84 no hay ventaja demostrada todavía.
 
