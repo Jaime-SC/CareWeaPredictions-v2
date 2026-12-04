@@ -261,7 +261,7 @@ chat, test antes del deploy, sin backfill automático. Sin esto, ROI y drawdown 
 ### F9 — Prueba de ventaja y control de riesgo (go / no-go)
 **Objetivo de esta fase:** saber si hay ventaja real antes de arriesgar más. Mientras no pase el criterio, el stake
 real se mantiene al mínimo que Jaime fije.
-- [ ] 1. Medición del CLV confiable: capturar la cuota cerca del kickoff (hoy ~6 h antes; solo 134 de 416 caen en la ventana) y decidir si los empates cuentan como fallo (hoy sí en `computeClvRate`)
+- [ ] 1. Medición del CLV confiable: capturar la cuota cerca del kickoff (hoy ~6 h antes; solo 134 de 416 caen en la ventana) y decidir si los empates cuentan como fallo (**regla:** no cuentan; F7 los saca de `compared`, verify en `verify-pro-metrics`)
 - [ ] 2. Línea base congelada (versión, Brier, calibración, CLV, fecha) para comparar cada cambio
 - [ ] 3. Criterio de go fijado antes de medir: CLV medio positivo con n ≥ 100 liquidadas, Brier mejor que la línea base fuera de muestra, calibración dentro de ±3 pp por mercado con n suficiente
 - [ ] 4. Criterio de parada (kill switch): si tras 100 liquidadas el CLV es ≤ 0 o el Brier empeora, el stake real se detiene y se revisa el modelo
@@ -1123,3 +1123,36 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   - Borrar la rama de Neon `f8-test-2` (se borra sola en 1 día) y `.env.branch.local`.
   - F9 parte con stake mínimo: con ROI −1,14 % y p = 0,84 no hay ventaja demostrada todavía.
 
+### 2026-12-03 — F9 en curso: diagnóstico del CLV y criterios (pasos 1, 3 y 4)
+- **Rama:** `f9-edge-gate` desde `main` (F8 fusionada, `e4a4d0d`).
+- **Por qué solo 134 de 416 cierres caen en la ventana** (solo lectura: código, workflows y `gh run list`):
+  1. Los 416 son anteriores al cron: los escribía `snapshotClosingOdds` desde `fetchMatchesWithOdds`
+     (`lib/api-football.ts`), solo cuando alguien abría Inicio y con cuotas de caché, unos 14 min después del pick y
+     ~6 h antes del kickoff (medianas de F5).
+  2. El cron de F7 (`closing-odds.yml`, `*/30 * * * *`, ventana de 40 min) está activo, pero **GitHub casi no lo
+     dispara**: 6 corridas programadas del 29-11 al 03-12, frente a ~200 esperadas. Con una corrida cada ~15 h, casi
+     ningún partido cae en sus 40 min. Las corridas pasan en verde (la última: `fixtures 0`).
+  3. El camino de Inicio sigue escribiendo el cierre hasta el kickoff con cuotas de hasta 60 min de caché, así que
+     puede pisar una captura del cron. Se deja: la ventana de validez ([−3 h, +30 min]) ya filtra lo viejo.
+- **Cuota de la captura:** una llamada `/odds` (1 página) por partido con pick PENDIENTE en los próximos 40 min.
+  Con corridas cada 30 min, cada partido se consulta 1 o 2 veces: ≈ 2 × picks pendientes por día ≈ **10–20
+  consultas/día** (máx. 48 corridas/día con 0 partidos no gastan nada), frente a un plan de 7.500.
+- **Empates:** no cuentan (ni acierto ni fallo). Ya era así desde F7 (`378c71c`): `computeClvRate` los cuenta en
+  `pushes` y los deja fuera de `compared`; `verify-pro-metrics` lo comprueba. El plan decía lo contrario: corregido.
+- **Medición:** `scripts/analyze-calibration.ts` (solo lectura) suma el **CLV medio** (cuota tomada / cierre − 1)
+  sobre las muestras que acepta `/salud` (`isValidClvSample`), y aplica `--from` también al CLV. Es el mismo script
+  para la línea base y para cada medición posterior.
+
+#### Criterios de F9 (fijados el 2026-12-03, antes de medir; no se cambian sin entrada en la Bitácora y acuerdo de Jaime)
+- **Unidad:** selecciones (`Prediction`) WON o LOST; los VOID no cuentan.
+- **Fuera de muestra:** kickoff **≥ 2026-12-04 00:00 UTC**. Se mide con
+  `npx tsx scripts/analyze-calibration.ts --from=2026-12-04`. La línea base es la misma corrida con `--from=2026-09-07`
+  (régimen actual, `MODEL_PROB_CEILING` 0,92), tomada antes del corte.
+- **Go** (las tres a la vez, con **n ≥ 100** selecciones fuera de muestra y **≥ 100 muestras de CLV válidas**):
+  1. CLV medio **> 0**.
+  2. Brier global **menor** que el de la línea base.
+  3. Calibración: en cada mercado con n ≥ 30 (`MIN_SAMPLE`), |sesgo| ≤ 3 pp; al menos un mercado con n ≥ 30.
+  Con menos de 100 en cualquiera de los dos conteos, el resultado es **no decidido**, nunca go.
+- **Parada (kill switch):** desde que haya 100 selecciones y 100 muestras de CLV fuera de muestra, si el CLV medio es
+  **≤ 0** o el Brier es **mayor** que el de la línea base, se detiene el stake real y se revisa el modelo (F10). Se
+  evalúa con el mismo comando al cruzar 100 y luego una vez por semana.
