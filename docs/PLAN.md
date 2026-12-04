@@ -255,7 +255,7 @@ chat, test antes del deploy, sin backfill automático. Sin esto, ROI y drawdown 
 - [x] 1. Diagnóstico solo lectura: por qué `cron/settle` y `bets/sync-outcomes` no acreditan ganancias; cuántas apuestas ganadas quedaron sin acreditar y cuánto suman
 - [x] 2. Acreditar el pago al liquidar (stake × cuota), una vez por ticket, con test de doble liquidación
 - [x] 3. Ganancias ya liquidadas: un solo ajuste explícito aprobado por Jaime
-- [ ] 4. Movimientos manuales (depósito, retiro, corrección) con motivo, tabla propia, `PUT /api/bankroll` con el passcode de F3
+- [x] 4. Movimientos manuales (depósito, retiro, corrección) con motivo, tabla propia, `PUT /api/bankroll` con el passcode de F3
 - [ ] 5. Verificación: el saldo de la app cuadra con la casa de apuestas; anotar en la Bitácora el ROI y drawdown recalculados
 
 ### F9 — Prueba de ventaja y control de riesgo (go / no-go)
@@ -1098,4 +1098,6 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   expiró): depósito, retiro bajo 0 rechazado, corrección negativa, una fila por movimiento aplicado.
 - **Migración en producción (aprobada por Jaime):** 2026-12-03, `20261203120000_bankroll_movement` aplicada en Neon antes del
   merge del código.
+- **Paso 4 desplegado:** PR #13 fusionado (`71a3b24`), CI y e2e en verde. Prueba en producción sin escrituras: `PUT` y
+  `PATCH set` sin credenciales → 401; `GET` → 9.623 CLP. Falta una pantalla para registrar movimientos: hoy es solo la API.
 
