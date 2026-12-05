@@ -15,6 +15,7 @@ import {
   resolveStrategyMode,
 } from "@/lib/parlay-defaults";
 import { PRESET_SAFE_MIN_PROBABILITY } from "@/config/builder-modes";
+import { recordShadowPicks } from "@/lib/bet-db";
 import { enrichMatchesFromLocalData } from "@/lib/fixture-context";
 import { enrichMatchesFromExternalSources } from "@/lib/sources/enrich";
 import { buildMatchPredictions, filterMatchesByPredictionScope } from "@/lib/parlay-generator";
@@ -206,6 +207,24 @@ export async function GET(request: NextRequest) {
       body,
       ttlMinutesForFixtureDate(date)
     );
+
+    // Every fresh compute logs its safe picks for model stats; a failure here must not cost the user the picks.
+    if (safeOnly && safePicks.length > 0) {
+      const leagueOf = new Map(predictions.map((p) => [p.matchId, p.match.leagueId]));
+      await recordShadowPicks(
+        safePicks.map((p) => ({
+          matchId: p.matchId,
+          matchLabel: p.matchLabel,
+          leagueName: p.leagueName,
+          leagueId: leagueOf.get(p.matchId) != null ? String(leagueOf.get(p.matchId)) : undefined,
+          kickoff: p.kickoff,
+          market: p.market,
+          marketLabel: p.marketLabel,
+          odds: p.odds,
+          modelProbability: p.modelProbability,
+        }))
+      ).catch((err) => console.error("[api/predict] shadow picks", err));
+    }
 
     return NextResponse.json(body);
   } catch (error) {

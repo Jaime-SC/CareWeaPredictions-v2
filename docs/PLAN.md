@@ -1228,3 +1228,20 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   El subtítulo del preset lee la constante. Los amistosos (piso 0,85) quedan en 0,90 por el `Math.max`.
 - **Ojo:** se compara con la p cruda, topada en `MODEL_PROB_CEILING` (0,92): solo entra la franja 0,90–0,92. El filtro
   de value de F5 no cambia. Para F9, es otro corte en la misma fecha que el PR #16.
+
+### 2026-12-05 — Picks no registradas cuentan para la estadística del modelo
+- **Decisión de Jaime:** toda pick segura que el modelo recomienda entra en la muestra, la registre o no.
+- **Cómo, sin migración:** `Prediction.ticketId` ya era opcional. Una pick no registrada es una `Prediction` con
+  `ticketId NULL` (calibrada, cuota del momento).
+  - **Alta:** `recordShadowPicks` (`lib/bet-db.ts`), llamada por `GET /api/predict` con `safeOnly` en cada cálculo nuevo
+    (no al servir caché). Una fila por fixture + mercado, solo antes del kickoff. Un fallo se registra en el log y no
+    rompe la respuesta.
+  - **Registro posterior:** si Jaime registra esa pick, la fila sin ticket pasa a ser la pata del ticket (sin doble conteo).
+  - **Liquidación:** `settlePendingTickets` liquida también las filas sin ticket, como grupos de una pata, sin tocar
+    tickets ni bankroll. Se anulan solo por la antigüedad del partido.
+- **Qué lo ve:** `/salud` y `scripts/analyze-calibration.ts` (leen todas las `Prediction` liquidadas). Bankroll, historial
+  y ROI de tickets siguen solo con apuestas reales.
+- **Ojo con F9:** la muestra crece más rápido, pero mezcla picks registradas y no registradas. Desde el 2026-12-05 se
+  puede separar con `ticketId IS NULL`. La captura de cierre también las cubre: más consultas `/odds` por día.
+- **Neon:** escrituras nuevas en producción (filas `Prediction`), aprobadas por Jaime al pedir la función. Antes del
+  cambio había 0 filas sin ticket de 749. Revertir: `DELETE FROM "Prediction" WHERE "ticketId" IS NULL`.
