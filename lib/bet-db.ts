@@ -167,12 +167,59 @@ async function upsertFixture(leg: RecordBetLegInput) {
   });
 }
 
+/**
+ * Logs recommended safe picks the user did not register (ticketId NULL): they feed model stats
+ * (calibration, hit rate, CLV) and never the bankroll. One row per fixture+market, pre-kickoff only.
+ */
+export async function recordShadowPicks(legs: RecordBetLegInput[]): Promise<number> {
+  let added = 0;
+  for (const leg of legs) {
+    const apiFixtureId = parseFixtureId(leg.matchId);
+    if (apiFixtureId <= 0 || !(Date.parse(leg.kickoff) > Date.now())) continue;
+    const exists = await prisma.prediction.findFirst({
+      where: { market: String(leg.market), fixture: { apiFixtureId } },
+      select: { id: true },
+    });
+    if (exists) continue;
+    const fixture = await upsertFixture(leg);
+    await prisma.prediction.create({
+      data: {
+        fixtureId: fixture.id,
+        market: String(leg.market),
+        selection: leg.marketLabel,
+        odds: leg.odds,
+        modelProbability: leg.modelProbability ?? 0,
+        outcome: "PENDING",
+      },
+    });
+    added += 1;
+  }
+  return added;
+}
+
 async function attachLegsToTicket(
   ticketId: string,
   legs: RecordBetLegInput[]
 ) {
   for (const leg of legs) {
     const fixture = await upsertFixture(leg);
+    // A pick the model already logged unregistered becomes this ticket's leg: one row per pick, no double count.
+    const shadow = await prisma.prediction.findFirst({
+      where: { fixtureId: fixture.id, market: String(leg.market), ticketId: null, outcome: "PENDING" },
+      select: { id: true },
+    });
+    if (shadow) {
+      await prisma.prediction.update({
+        where: { id: shadow.id },
+        data: {
+          ticketId,
+          selection: leg.marketLabel,
+          odds: leg.odds,
+          modelProbability: leg.modelProbability ?? 0,
+        },
+      });
+      continue;
+    }
     await prisma.prediction.create({
       data: {
         fixtureId: fixture.id,

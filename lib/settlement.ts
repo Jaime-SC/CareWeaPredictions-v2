@@ -203,12 +203,21 @@ export async function settlePendingTickets(): Promise<SettlementResult> {
   const nowMs = Date.now();
   const diagnostics: SettlementDiagnostic[] = [];
 
-  const pendingTickets = await prisma.accumulatorTicket.findMany({
+  const tickets = await prisma.accumulatorTicket.findMany({
     where: { predictions: { some: { outcome: "PENDING" } } },
     include: {
       predictions: { include: { fixture: true } },
     },
   });
+  // Unregistered picks (ticketId NULL) settle as one-leg groups with id "": outcome only, no ticket or bankroll.
+  const shadows = await prisma.prediction.findMany({
+    where: { ticketId: null, outcome: "PENDING" },
+    include: { fixture: true },
+  });
+  const pendingTickets = [
+    ...tickets,
+    ...shadows.map((p) => ({ id: "", date: null, status: "PENDING", stakeCLP: 0, predictions: [p] })),
+  ];
 
   if (pendingTickets.length === 0) {
     const metrics = await computeGlobalSettlementMetrics();
@@ -508,6 +517,8 @@ export async function settlePendingTickets(): Promise<SettlementResult> {
       });
       legsSettled += 1;
     }
+
+    if (!ticket.id) continue;
 
     const syntheticLegs = legStatuses.map(
       (leg) => ({ status: leg.status }) as HistoryBetLeg
