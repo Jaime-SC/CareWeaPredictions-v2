@@ -14,6 +14,7 @@ import {
   isFunStrategy,
   resolveStrategyMode,
 } from "@/lib/parlay-defaults";
+import { PRESET_SAFE_MIN_PROBABILITY } from "@/config/builder-modes";
 import { enrichMatchesFromLocalData } from "@/lib/fixture-context";
 import { enrichMatchesFromExternalSources } from "@/lib/sources/enrich";
 import { buildMatchPredictions, filterMatchesByPredictionScope } from "@/lib/parlay-generator";
@@ -85,7 +86,7 @@ export async function GET(request: NextRequest) {
   const date = isValidDate(dateParam) ? dateParam : chileDateString();
   const minProbRaw = Number(searchParams.get("minProb"));
   const minProb =
-    Number.isFinite(minProbRaw) && minProbRaw > 0 ? minProbRaw : 0.85;
+    Number.isFinite(minProbRaw) && minProbRaw > 0 ? minProbRaw : PRESET_SAFE_MIN_PROBABILITY;
   const poolParam = searchParams.get("pool");
   const strategyMode = resolveStrategyMode(
     searchParams.get("strategyMode") ?? "daily-safe"
@@ -227,7 +228,7 @@ export async function POST(request: NextRequest) {
     const minProb =
       typeof body.minProb === "number" && body.minProb > 0
         ? body.minProb
-        : 0.85;
+        : PRESET_SAFE_MIN_PROBABILITY;
     const scope = scopeFromBody(body as Record<string, unknown>);
 
     const { matches: rawMatches, source } = await fetchUpcomingMatches({

@@ -4,6 +4,7 @@ import {
   PRESET_MIN_ODDS,
   PRESET_MIN_VALUE_MARGIN_PCT,
   PRESET_ODDS_RANGE_LABEL,
+  PRESET_SAFE_MIN_PROBABILITY,
 } from "../config/builder-modes";
 import type { ParlayConfig, RiskTier, StrategyMode } from "./types";
 
@@ -27,7 +28,7 @@ export const STRATEGY_PRESETS: Record<StrategyMode, StrategyPreset> = {
   "daily-safe": {
     strategyMode: "daily-safe",
     title: "Selección de Picks Seguros (Individuales)",
-    subtitle: `Apuestas sueltas · modelo ≥ 85% · cuotas ${PRESET_ODDS_RANGE_LABEL} · EV ≥ ${PRESET_MIN_VALUE_MARGIN_PCT}% · 1U`,
+    subtitle: `Apuestas sueltas · modelo ≥ ${Math.round(PRESET_SAFE_MIN_PROBABILITY * 100)}% · cuotas ${PRESET_ODDS_RANGE_LABEL} · EV ≥ ${PRESET_MIN_VALUE_MARGIN_PCT}% · 1U`,
     badgeLabel: "Individuales",
     daysAhead: 0,
     riskTier: "safe",
@@ -38,7 +39,7 @@ export const STRATEGY_PRESETS: Record<StrategyMode, StrategyPreset> = {
     maxLegs: 1,
     minOdds: PRESET_MIN_ODDS,
     maxOdds: PRESET_MAX_ODDS,
-    minProbability: 0.85,
+    minProbability: PRESET_SAFE_MIN_PROBABILITY,
   },
   "daily-fun": {
     strategyMode: "daily-fun",

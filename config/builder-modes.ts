@@ -9,6 +9,8 @@ export type DateSelectionMode = "SINGLE_DAY" | "FULL_WEEK_AUTO";
 export const PRESET_MIN_ODDS = 1.4;
 export const PRESET_MAX_ODDS = 1.85;
 export const PRESET_MIN_VALUE_MARGIN_PCT = 3;
+/** Raw-probability floor for a safe pick (Jaime, 2026-12-04: 0.85 → 0.90). Model ceiling is 0.92. */
+export const PRESET_SAFE_MIN_PROBABILITY = 0.9;
 export const PRESET_ODDS_RANGE_LABEL = "1.40–1.85";
 
 export type BuilderModeDefinition = {
@@ -32,7 +34,7 @@ export const BUILDER_MODES: Record<BuilderModeId, BuilderModeDefinition> = {
     id: "SINGLE_SAFE",
     name: "Picks Seguros (Individuales)",
     legs: 1,
-    minProb: 0.85,
+    minProb: PRESET_SAFE_MIN_PROBABILITY,
     minOdds: PRESET_MIN_ODDS,
     maxOdds: PRESET_MAX_ODDS,
     recommendedStake: "1U",

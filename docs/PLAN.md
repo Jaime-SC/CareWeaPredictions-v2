@@ -1220,3 +1220,11 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
 - **Ojo con F9:** cambia qué picks se registran desde el 2026-12-04. La revisión semanal debe tenerlo en cuenta; si
   hace falta, separar por fecha de corte del cambio.
 - **API-Football:** 4 corridas de lectura de fixtures y cuotas para el diagnóstico. **Neon:** solo lectura.
+
+### 2026-12-04 — Umbral de pick segura: 85 % → 90 %
+- **Decisión de Jaime**, tras quitar el castigo por liga (PR #16).
+- **Cambio:** una sola constante, `PRESET_SAFE_MIN_PROBABILITY` (`config/builder-modes.ts`), sustituye los cinco 0,85
+  sueltos: `GET` y `POST /api/predict`, preset `daily-safe`, modo `SINGLE_SAFE` y fallback de `buildMatchPredictions`.
+  El subtítulo del preset lee la constante. Los amistosos (piso 0,85) quedan en 0,90 por el `Math.max`.
+- **Ojo:** se compara con la p cruda, topada en `MODEL_PROB_CEILING` (0,92): solo entra la franja 0,90–0,92. El filtro
+  de value de F5 no cambia. Para F9, es otro corte en la misma fecha que el PR #16.
