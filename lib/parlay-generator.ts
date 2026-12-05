@@ -18,6 +18,7 @@ import {
   isSafeStrategy,
   resolveStrategyMode,
 } from "./parlay-defaults";
+import { PRESET_SAFE_MIN_PROBABILITY } from "../config/builder-modes";
 import {
   predictMatchMarkets,
   hasBookmakerOdds,
@@ -1074,7 +1075,7 @@ export function buildMatchPredictions(
       const { expectedGoals, markets: allMarkets, contextFlags, contextNotes } =
         predictMatchMarkets(match, {
           minSafeProbability: resolveContextMinProbability(
-            options?.minSafeProbability ?? 0.85,
+            options?.minSafeProbability ?? PRESET_SAFE_MIN_PROBABILITY,
             match
           ),
           minSafeOdds: options?.minSafeOdds ?? MIN_SELECTION_ODDS,
