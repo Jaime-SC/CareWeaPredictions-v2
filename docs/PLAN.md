@@ -275,13 +275,15 @@ Solo entra si pasa el criterio de F9 fuera de muestra. Un cambio a la vez, en la
 - [ ] 2. Por cada candidato: backtest, decisión (aplicar o descartar) y registro en la Bitácora
 - [ ] 3. Revisar cada mes si el ROI real sigue la línea de CLV; si no, el problema está en la ejecución (cuota tomada, stake), no en el modelo
 
-### F11 — IA como apoyo (opcional, solo si aporta)
-**Regla:** la IA explica y propone señales; no decide la apuesta. Entra solo si una mejora con IA pasa el criterio de
-F9 frente al modelo sin IA. Presupuesto mensual de API con tope, y botón para apagarla.
-- [ ] 1. Alcance acordado con Jaime: (a) explicar el pick, (b) proponer una señal para F10 (lesiones, noticias), no el stake
-- [ ] 2. Llamada desde el servidor (`lib/ai/`, rutas `app/api/**`), modelo y precios vía skill `claude-api`, clave cargada por Jaime
-- [ ] 3. Salida validada con zod; si falla, se muestra el pick sin IA
-- [ ] 4. Tabla de sugerencias con modelo, prompt versionado, costo y resultado; medición contra el modelo sin IA durante 100 apuestas liquidadas
+### F11 — Recomendador de stake (solo con ventaja probada)
+**Regla:** recomienda cuánto apostar a partir del bankroll real y de los topes que fije Jaime (F9, paso 5). Hasta que F9
+dé **go**, recomienda el stake mínimo y no el de Kelly: un stake no crea ventaja, y si el modelo está sobrestimado
+(+20 a +26 pp en F5 y F8), Kelly apuesta de más. Reutiliza `lib/stake-engine` (Kelly 25 %, tope por apuesta); no añade
+un motor nuevo.
+- [ ] 1. Decidir con Jaime: fracción de Kelly, tope por apuesta, tope de pérdida mensual y qué pasa al activarse el kill switch de F9
+- [ ] 2. Stake recomendado en la hoja de registro, con el tope que lo limita y el motivo; sin go de F9, el stake mínimo
+- [ ] 3. Tope de pérdida mensual calculado desde `BankrollMovement` y las liquidaciones; al llegar al tope, la recomendación es 0 y lo dice
+- [ ] 4. Comparar el ROI real con lo recomendado tras 100 liquidadas; anotarlo en la Bitácora
 
 ### F12 — Apps nativas (Tauri 2) — al final, no mejora las ganancias
 - [ ] Instalar Rust, Tauri CLI, Android SDK + NDK
@@ -1204,3 +1206,17 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   - Fusionar el PR #15 y confirmar que la primera corrida lanza la siguiente (`gh run list -w closing-odds.yml`).
   - Revisión semanal del criterio desde el 2026-12-11.
   - `/salud` muestra el umbral de CLV como "55.00000000000001%" (formato de número, no cambia el criterio).
+
+### 2026-12-04 — Ajuste post-F9: umbral de pick segura sin el castigo por liga del v1
+- **Síntoma:** Inicio mostraba solo Bundesliga tres días seguidos.
+- **Causa:** `resolveMinProbability` aplicaba `riskPenalty` y `minProbabilityBoost` por liga, salidos del tuner por ROI
+  del v1 (`ModelWeightsConfig`, 2026-11-08, p cruda antes de F5). Todas las ligas salvo Bundesliga (ROI +6,5 %)
+  quedaban en 0,95, sobre `MODEL_PROB_CEILING` (0,92): no podían dar pick segura nunca.
+- **Cambio** (decisión de Jaime): el umbral es el base más el del mercado; se ignora el término de liga. El filtro
+  honesto de F5 (+3 % de value sobre la p calibrada) sigue igual. `probabilityScale` por liga no se toca: la
+  temperatura de F5 se ajustó sobre p que ya lo incluía.
+- **Efecto (simulado en memoria, API-Football en vivo):** 05-12 de 3 a 9 picks (Premier 4, Championship 1, Ligue 2 1),
+  06-12 de 0 a 2 (Serie A, Serie B), 04-12 sigue en 0.
+- **Ojo con F9:** cambia qué picks se registran desde el 2026-12-04. La revisión semanal debe tenerlo en cuenta; si
+  hace falta, separar por fecha de corte del cambio.
+- **API-Football:** 4 corridas de lectura de fixtures y cuotas para el diagnóstico. **Neon:** solo lectura.
