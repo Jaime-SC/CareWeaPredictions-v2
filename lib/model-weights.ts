@@ -465,10 +465,13 @@ export function resolveMinProbability(
   weights = loadModelWeights(),
   leagueId?: string | number
 ): number {
-  const league = getLeagueWeight(leagueName, weights, leagueId);
+  void leagueName;
+  void leagueId;
   const mkt = getMarketWeight(market, weights);
 
-  let min = baseMin * league.riskPenalty + league.minProbabilityBoost;
+  // League riskPenalty/minProbabilityBoost come from the v1 ROI tuner (frozen 2026-11-08, pre-F5 raw p):
+  // they pushed every league but one to 0.95, above MODEL_PROB_CEILING. F5's value filter replaces them.
+  let min = baseMin;
 
   if (mkt.minProbability > 0) {
     min = Math.max(min, mkt.minProbability);
