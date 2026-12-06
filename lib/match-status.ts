@@ -112,3 +112,11 @@ export function isCivilDateStale(
   const chileToday = chileDateString(new Date(nowMs));
   return ymd <= chileDateOffset(-staleDays, chileToday);
 }
+
+/** Pick candidates: only fixtures that have not kicked off yet (a played match can't be today's pick). */
+export function hasNotKickedOff(
+  kickoff: string | null | undefined,
+  nowMs = Date.now()
+): boolean {
+  return kickoff != null && !isKickoffDueForSettlement(kickoff, nowMs);
+}

@@ -16,7 +16,7 @@ const OFFLINE = [
   "verify-pro-metrics", "verify-sa-cup-origin", "verify-season-mapper", "verify-sources",
   "verify-stake-engine", "verify-standings-asof", "verify-team-profile-leakage-asof",
   "verify-team-profiler", "verify-timesfm-engine", "verify-transient-db-retry", "verify-uefa-big5",
-  "verify-walkforward-tuning", "verify-write-access", "verify-route-auth", "verify-ticket-key",
+  "verify-walkforward-tuning", "verify-write-access", "verify-route-auth", "verify-ticket-key", "verify-upcoming-picks",
 ];
 
 const failed: string[] = [];
