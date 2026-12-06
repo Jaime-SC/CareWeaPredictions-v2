@@ -1245,3 +1245,14 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   puede separar con `ticketId IS NULL`. La captura de cierre también las cubre: más consultas `/odds` por día.
 - **Neon:** escrituras nuevas en producción (filas `Prediction`), aprobadas por Jaime al pedir la función. Antes del
   cambio había 0 filas sin ticket de 749. Revertir: `DELETE FROM "Prediction" WHERE "ticketId" IS NULL`.
+
+### 2026-12-05 — El pick del día solo compite entre partidos por jugar
+- **Síntoma:** el pick del día cambió dos veces en el día, y en la tarde apuntó a partidos ya jugados.
+- **Causa:** `/api/predict` no filtraba por hora de inicio (el único filtro estaba en la búsqueda semanal de monopolio).
+  Al caducar la caché de hoy (30 min), el recálculo volvía a rankear todo el día, jugados incluidos.
+- **Decisión de Jaime:** el pick del día es el mejor del modelo **entre los partidos que quedan por jugar**, con los
+  datos del momento. Puede cambiar durante el día si cambian las cuotas o el pool; no se congela.
+- **Cambio:** `hasNotKickedOff` (`lib/match-status.ts`, reutiliza `isKickoffDueForSettlement`). `GET` y `POST
+  /api/predict` descartan los partidos iniciados antes de enriquecer (salvo consulta de un partido concreto), y la
+  respuesta en caché también los quita al servirse. El criterio de ranking no cambia (probabilidad calibrada, luego edge).
+- **Prueba:** `verify-upcoming-picks` (7 casos), en `npm run verify`.

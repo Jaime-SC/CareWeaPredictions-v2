@@ -16,6 +16,7 @@ import {
 } from "@/lib/parlay-defaults";
 import { PRESET_SAFE_MIN_PROBABILITY } from "@/config/builder-modes";
 import { recordShadowPicks } from "@/lib/bet-db";
+import { hasNotKickedOff } from "@/lib/match-status";
 import { enrichMatchesFromLocalData } from "@/lib/fixture-context";
 import { enrichMatchesFromExternalSources } from "@/lib/sources/enrich";
 import { buildMatchPredictions, filterMatchesByPredictionScope } from "@/lib/parlay-generator";
@@ -123,7 +124,18 @@ export async function GET(request: NextRequest) {
   if (!forceRefresh) {
     const hit = await getCachedPayload<PredictSuccessBody>(cacheKey);
     if (hit?.success && Array.isArray(hit.predictions)) {
-      return NextResponse.json({ ...hit, cached: true });
+      if (matchId) return NextResponse.json({ ...hit, cached: true });
+      // A cached day can hold matches that kicked off since: they leave the ranking, the rest keeps its order.
+      const predictions = hit.predictions.filter((p) => hasNotKickedOff(p.match.kickoff));
+      const safePicks = (hit.safePicks ?? []).filter((p) => hasNotKickedOff(p.kickoff));
+      return NextResponse.json({
+        ...hit,
+        predictions,
+        safePicks,
+        count: predictions.length,
+        safePickCount: safePicks.length,
+        cached: true,
+      });
     }
   }
 
@@ -133,9 +145,11 @@ export async function GET(request: NextRequest) {
         poolMode,
         expandIfFewerThan: 8,
       });
+    // Only matches still to play compete for the day's pick; a single-match lookup keeps its match.
+    const candidates = matchId ? rawMatches : rawMatches.filter((m) => hasNotKickedOff(m.kickoff));
     const matches = filterMatchesByPredictionScope(
       await withExternalEnrichment(
-        await enrichMatchesFromLocalData(rawMatches)
+        await enrichMatchesFromLocalData(candidates)
       ),
       scope
     );
@@ -253,9 +267,10 @@ export async function POST(request: NextRequest) {
     const { matches: rawMatches, source } = await fetchUpcomingMatches({
       date,
     });
+    const candidates = matchIds ? rawMatches : rawMatches.filter((m) => hasNotKickedOff(m.kickoff));
     const matches = filterMatchesByPredictionScope(
       await withExternalEnrichment(
-        await enrichMatchesFromLocalData(rawMatches)
+        await enrichMatchesFromLocalData(candidates)
       ),
       scope
     );
