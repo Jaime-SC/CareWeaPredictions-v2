@@ -174,7 +174,7 @@ export async function GET(request: NextRequest) {
       .flatMap((p) =>
         p.markets
           .filter(
-            (m) => m.isSafePick && m.rawProbability >= minProb
+            (m) => m.isSafePick && m.modelProbability >= minProb
           )
           .map((m) => ({
             matchId: p.matchId,

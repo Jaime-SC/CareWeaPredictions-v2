@@ -14,6 +14,8 @@ function assert(cond: unknown, msg: string): asserts cond {
 function board(seed: number): MatchOdds {
   const bump = (seed % 5) * 0.01;
   return {
+    // Sharp board 5 % above the displayed over 2.5 line; every other market has no edge.
+    fair: { home: 0.5, draw: 0.27, away: 0.23, over_1_5: 0.8, over_2_5: 0.62 },
     home: 1.9,
     draw: 3.4,
     away: 4.0,
@@ -68,26 +70,26 @@ const matches = Array.from({ length: 8 }, (_, i) => mockMatch(i + 1));
 const config = (maxOdds: number) => ({
   minOdds: 1.1,
   maxOdds,
-  minProbability: 0.8,
+  minProbability: 0.5,
   strategyMode: "daily-safe" as const,
   targetLegCount: 8,
 });
 
-// F5: calibrated p (lib/probability-calibration) ≈ the market at low odds, so nothing at ≤ 1.45 clears +3 % value.
+// F10: p is the margin-free market, so nothing at ≤ 1.45 clears +3 % value here.
 assert(
   collectSafePicks(matches, config(1.45), "probability").length === 0,
-  "no low-odds leg clears value once calibrated"
+  "no low-odds leg clears value"
 );
 
 const legs = collectSafePicks(matches, config(2.0), "probability");
 assert(legs.length >= 1, "at least one leg");
 assert(
   legs.every((l) => l.modelProbability * l.odds >= 1.03),
-  "every leg clears +3 % value on the calibrated probability"
+  "every leg clears +3 % value on the margin-free probability"
 );
 assert(
   legs.every((l) => l.modelProbability < 0.8),
-  "legs show the calibrated probability, not the raw ≥80 % score"
+  "legs show an honest probability, not an inflated ≥80 % score"
 );
 
 // Natural repetition allowed: no DC ≤40% assert

@@ -407,8 +407,6 @@ function toPrediction(
     ),
     odds,
     modelProbability,
-    // Monopoly is its own engine, not in the F5 calibration sample: raw = model.
-    rawProbability: modelProbability,
     impliedProbability: implied,
     edge: calculateEdge(probability, odds),
     valueMarginPercent: Number(

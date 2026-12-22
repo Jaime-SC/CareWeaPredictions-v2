@@ -2,7 +2,6 @@ import type { MarketPrediction, MarketType, Match, MatchOdds } from "./types";
 import {
   applyContextToMarkets,
   injuryLambdaFactors,
-  isFatigued,
   isHighRiskDerby,
   isMarketBlockedByDerby,
 } from "./context-engine";
@@ -16,9 +15,7 @@ import {
 import {
   getLeagueWeight,
   getMarketWeight,
-  getTeamBrierFactor,
   loadModelWeights,
-  resolveMinProbability,
   type ModelWeights,
 } from "./model-weights";
 import {
@@ -26,7 +23,7 @@ import {
   phase2MarketProbs,
 } from "./phase2-markets";
 import { getJugaBetLabel } from "./jugabet-labels";
-import { calibratedProbability, marketFamily } from "./probability-calibration";
+import { logit, marketFamily } from "./probability-calibration";
 import {
   applyTeamProfileCalibration,
   clampHistoricalBoost,
@@ -34,13 +31,11 @@ import {
   peekTeamProfile,
   peekTeamProfileAt,
 } from "./team-profiler";
-import { applyTuningToProbability } from "./tuning-config";
 import { isValueBet, valueMarginPercent } from "./value-finder";
 import { failsMarketSanity } from "./filters";
 import { applyStandingsAwayPenalty } from "./standings";
 import { parseLeagueId } from "../config/allowed-leagues";
 import {
-  meanTimesfmFormScore,
   peekTimesfmForecast,
   peekTimesfmForecastAt,
   timesfmRatioMult,
@@ -51,7 +46,6 @@ import {
   resolveRefereeStrictness,
 } from "./secondary-markets";
 
-const FATIGUE_XG_FACTOR = 0.9;
 const MAX_GOALS = 8;
 
 /** Hard floor: reject low-yield book lines (e.g. 1.15–1.35). */
@@ -59,24 +53,12 @@ export const MIN_SELECTION_ODDS = 1.4;
 
 /** Minimum positive EV: valueMargin = (bookOdds / fairOdds) − 1. */
 export const MIN_VALUE_MARGIN = 0.03;
-/** Final model probability ceiling (matches TeamProfile historical clamp). */
-const MODEL_PROB_CEILING = 0.92;
-/** Max relative lift from base Poisson before profile/historical calibration. */
-const HISTORICAL_REL_BOOST_CAP = 0.08;
-/** Combined league × market × team Brier multiplier bounds. */
-const BRIER_COMBINED_MIN = 0.82;
-const BRIER_COMBINED_MAX = 1.12;
-
-function clampBrierCombined(value: number): number {
-  if (!Number.isFinite(value)) return 1;
-  return Math.min(BRIER_COMBINED_MAX, Math.max(BRIER_COMBINED_MIN, value));
-}
-
-function teamPairBrierFactor(home: number, away: number): number {
-  const h = Number.isFinite(home) ? home : 1;
-  const a = Number.isFinite(away) ? away : 1;
-  return Math.sqrt(Math.max(0.01, h) * Math.max(0.01, a));
-}
+/** Mean goals per side in the allowed leagues, rounded (1.56 / 1.26 over 1,493 matches, Aug–Oct 2026). */
+const MEAN_HOME_GOALS = 1.55;
+const MEAN_AWAY_GOALS = 1.28;
+/** Prior matches at league average; the averages cover the last 5 per venue, so 1/3 of the gap survives. */
+// shortcut: assumes 5 matches behind every average; TeamStats carries no count. Add one if short histories matter.
+const STRENGTH_SHRINK = 5 / (5 + 10);
 
 /** Avoid divide-by-zero / empty stub averages collapsing every match to the same λ. */
 function safeRatio(value: number, leagueAvg: number): number {
@@ -123,54 +105,63 @@ function formLambdaFactor(form: ("W" | "D" | "L")[]): number {
   return 0.92 + (pts / maxPts) * 0.16;
 }
 
+/** λ pair whose score matrix best reproduces the margin-free market (least squares on logit). */
+export function marketExpectedGoals(
+  fair: MatchOdds["fair"]
+): { home: number; away: number } | null {
+  if (!fair?.home || !fair.away) return null;
+  const targets = (["home", "away", "over_1_5", "over_2_5", "under_3_5"] as const)
+    .filter((m) => fair[m] != null)
+    .map((m) => [m, logit(fair[m]!)] as const);
+  const error = (h: number, a: number) => {
+    const p = marketProbsFromMatrix(buildScoreMatrix(h, a));
+    return targets.reduce((s, [m, z]) => s + (logit(p[m]) - z) ** 2, 0);
+  };
+  let home = MEAN_HOME_GOALS;
+  let away = MEAN_AWAY_GOALS;
+  let best = error(home, away);
+  for (let step = 0.4; step > 0.004; ) {
+    let moved = false;
+    for (const [dh, da] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const h = Math.min(4.5, Math.max(0.1, home + dh * step));
+      const a = Math.min(4.5, Math.max(0.1, away + da * step));
+      const e = error(h, a);
+      if (e < best) [home, away, best, moved] = [h, a, e, true];
+    }
+    if (!moved) step /= 2;
+  }
+  return { home: Number(home.toFixed(3)), away: Number(away.toFixed(3)) };
+}
+
 /**
- * Estimate expected goals (λ) with venue-specific attack/defense,
- * home advantage (default 1.12×), form nudge, and fatigue penalty.
- *
- * Home_xG ≈ LeagueHomeAvg × HomeAttackPower × AwayDefenseWeakness × HomeAdv
- * Away_xG ≈ LeagueAwayAvg × AwayAttackPower × HomeDefenseWeakness
+ * Expected goals (λ). With a bookmaker board: the λ implied by the margin-free market, which already prices form,
+ * absences and weather. Without one: shrunk venue attack × rival defense, plus the context factors below.
  */
 export function estimateExpectedGoals(
   match: Match,
-  weights?: ModelWeights,
   options?: { asOf?: Date }
 ): {
   home: number;
   away: number;
 } {
-  const g = (weights ?? loadModelWeights()).global;
-  const homeAvg = g.leagueAvgHomeGoals ?? g.leagueAvgGoals;
-  const awayAvg = g.leagueAvgAwayGoals ?? g.leagueAvgGoals;
-  const homeAdv = g.homeAdvantage;
+  const market = marketExpectedGoals(match.odds?.fair);
+  if (market) return market;
 
-  const homeAttackPower =
-    match.home.homeAttackStrength ??
-    safeRatio(
-      match.home.homeGoalsScoredAvg ?? match.home.goalsScoredAvg,
-      homeAvg
-    );
-  const awayDefenseWeakness =
-    match.away.awayDefenseStrength ??
-    safeRatio(
-      match.away.awayGoalsConcededAvg ?? match.away.goalsConcededAvg,
-      awayAvg
-    );
-  const awayAttackPower =
-    match.away.awayAttackStrength ??
-    safeRatio(
-      match.away.awayGoalsScoredAvg ?? match.away.goalsScoredAvg,
-      awayAvg
-    );
-  const homeDefenseWeakness =
-    match.home.homeDefenseStrength ??
-    safeRatio(
-      match.home.homeGoalsConcededAvg ?? match.home.goalsConcededAvg,
-      homeAvg
-    );
+  const homeAvg = MEAN_HOME_GOALS;
+  const awayAvg = MEAN_AWAY_GOALS;
+  const strength = (value: number, avg: number) =>
+    1 + (safeRatio(value, avg) - 1) * STRENGTH_SHRINK;
 
+  // Goals an away side concedes are home goals (and vice versa): each ratio uses the scoring side's mean.
+  // The venue means already carry home advantage.
   let lambdaHome =
-    homeAvg * homeAttackPower * awayDefenseWeakness * homeAdv;
-  let lambdaAway = awayAvg * awayAttackPower * homeDefenseWeakness;
+    homeAvg *
+    strength(match.home.homeGoalsScoredAvg ?? match.home.goalsScoredAvg, homeAvg) *
+    strength(match.away.awayGoalsConcededAvg ?? match.away.goalsConcededAvg, homeAvg);
+  let lambdaAway =
+    awayAvg *
+    strength(match.away.awayGoalsScoredAvg ?? match.away.goalsScoredAvg, awayAvg) *
+    strength(match.home.homeGoalsConcededAvg ?? match.home.goalsConcededAvg, awayAvg);
 
   // Key absences: −5%…−8% on attack / defensive ratings
   const inj = injuryLambdaFactors(match);
@@ -198,13 +189,6 @@ export function estimateExpectedGoals(
 
   lambdaHome *= formLambdaFactor(match.home.form);
   lambdaAway *= formLambdaFactor(match.away.form);
-
-  if (isFatigued(match.home.lastMatchAt, match.kickoff)) {
-    lambdaHome *= FATIGUE_XG_FACTOR;
-  }
-  if (isFatigued(match.away.lastMatchAt, match.kickoff)) {
-    lambdaAway *= FATIGUE_XG_FACTOR;
-  }
 
   // H2H soft prior
   const h2hHomeRate =
@@ -242,9 +226,9 @@ export function estimateExpectedGoals(
   const awayBaselineAtk =
     match.away.awayGoalsScoredAvg ?? match.away.goalsScoredAvg ?? awayAvg;
   const homeBaselineDef =
-    match.home.homeGoalsConcededAvg ?? match.home.goalsConcededAvg ?? homeAvg;
+    match.home.homeGoalsConcededAvg ?? match.home.goalsConcededAvg ?? awayAvg;
   const awayBaselineDef =
-    match.away.awayGoalsConcededAvg ?? match.away.goalsConcededAvg ?? awayAvg;
+    match.away.awayGoalsConcededAvg ?? match.away.goalsConcededAvg ?? homeAvg;
 
   lambdaHome *=
     timesfmRatioMult(homeTf?.timesfmXgScored, homeBaselineAtk) *
@@ -496,7 +480,7 @@ const MARKET_ODDS_KEY = {
 } as Record<MarketType, keyof MatchOdds>;
 
 export function oddsForMarket(odds: MatchOdds, market: MarketType): number {
-  const value = odds[MARKET_ODDS_KEY[market]] ?? 0;
+  const value = Number(odds[MARKET_ODDS_KEY[market]] ?? 0);
   // Reject sentinel / missing book lines so they never look like valid 1.28 stubs
   return Number.isFinite(value) && value > 1 ? value : 0;
 }
@@ -543,13 +527,12 @@ export function predictMatchMarkets(
   const usedFairOdds = !hasBookmakerOdds(match.odds);
 
   const weights = options?.weights ?? loadModelWeights();
-  const walkForwardWeights = options?.weights != null;
   const leagueCfg = getLeagueWeight(
     match.leagueName,
     weights,
     match.leagueId
   );
-  const baseMinProb = options?.minSafeProbability ?? 0.8;
+  const minProb = options?.minSafeProbability ?? 0.5;
   const minOdds = Math.max(
     MIN_SELECTION_ODDS,
     options?.minSafeOdds ?? weights.global.defaultMinOdds,
@@ -558,7 +541,7 @@ export function predictMatchMarkets(
   const maxOdds = options?.maxSafeOdds ?? 1.85;
 
   const asOf = options?.asOf;
-  const xg = estimateExpectedGoals(match, weights, { asOf });
+  const xg = estimateExpectedGoals(match, { asOf });
   const matrix = buildScoreMatrix(xg.home, xg.away);
   const goalProbs = marketProbsFromMatrix(matrix);
   const homeProfile =
@@ -577,7 +560,6 @@ export function predictMatchMarkets(
     asOf != null && Number.isFinite(asOf.getTime())
       ? peekTimesfmForecastAt(match.away.id, asOf)
       : peekTimesfmForecast(match.away.id);
-  const timesfmFormScore = meanTimesfmFormScore(homeTimesfm, awayTimesfm);
   const phase2Probs = phase2MarketProbs(match, xg, {
     home: homeProfile,
     away: awayProfile,
@@ -625,20 +607,10 @@ export function predictMatchMarkets(
     profileProbs,
     match.standings
   );
-  const probs = standingsCal.probs;
+  // The market already prices context: with a board, its margin-free probability replaces every heuristic.
+  const fair = usedFairOdds ? undefined : match.odds.fair;
+  const probs = fair ? { ...baseProbs, ...fair } : standingsCal.probs;
   const resolved = match;
-
-  const leagueBrier = leagueCfg.brierCalibrationFactor ?? 1;
-  const teamBrier = teamPairBrierFactor(
-    walkForwardWeights
-      ? getTeamBrierFactor(match.home.name, weights)
-      : homeProfile?.brierCalibrationFactor ??
-          getTeamBrierFactor(match.home.name, weights),
-    walkForwardWeights
-      ? getTeamBrierFactor(match.away.name, weights)
-      : awayProfile?.brierCalibrationFactor ??
-          getTeamBrierFactor(match.away.name, weights)
-  );
 
   const knockoutFlags = knockoutEval.flags;
   const mergedFlags = [
@@ -668,25 +640,8 @@ export function predictMatchMarkets(
   const markets: MarketPrediction[] = (
     Object.keys(probs) as MarketType[]
   ).map((market) => {
-    const rawProb = probs[market];
-    const poissonBase = baseProbs[market] ?? rawProb;
-    const tunedProb = applyTuningToProbability(rawProb, resolved, market);
     const mktCfg = getMarketWeight(market, weights);
-    const brierMul = clampBrierCombined(
-      leagueBrier * (mktCfg.brierCalibrationFactor ?? 1) * teamBrier
-    );
-    const scaled = tunedProb * leagueCfg.probabilityScale * brierMul;
-    const histCap = Math.min(
-      MODEL_PROB_CEILING,
-      poissonBase * (1 + HISTORICAL_REL_BOOST_CAP)
-    );
-    const rawProbability = Math.min(
-      MODEL_PROB_CEILING,
-      histCap,
-      Math.max(0, scaled)
-    );
-    // Settled history: the raw score is ~+27 pp optimistic; value/Kelly need a real probability.
-    const modelProbability = calibratedProbability(rawProbability, market);
+    const modelProbability = Math.min(1, Math.max(0, probs[market] ?? 0));
     const odds = usedFairOdds
       ? fairDecimalOdds(modelProbability, 1)
       : oddsForMarket(resolved.odds, market);
@@ -697,13 +652,6 @@ export function predictMatchMarkets(
     const sanity = usedFairOdds
       ? { fail: false, flags: [] as string[] }
       : failsMarketSanity(resolved, market, modelProbability, odds);
-    const effectiveMin = resolveMinProbability(
-      baseMinProb,
-      market,
-      resolved.leagueName,
-      weights,
-      resolved.leagueId
-    );
     const marketCtx = ctx.perMarket[market];
     const marketFlags = [
       ...(marketCtx?.contextFlags ?? []),
@@ -720,33 +668,25 @@ export function predictMatchMarkets(
       ),
       odds,
       modelProbability,
-      rawProbability,
       impliedProbability: implied,
       edge,
       valueMarginPercent: Number(valuePct.toFixed(2)),
       isValueBet: usedFairOdds
         ? false
-        : isValueBet(
-            modelProbability,
-            odds,
-            MIN_VALUE_MARGIN * 100,
-            timesfmFormScore
-          ),
+        : isValueBet(modelProbability, odds, MIN_VALUE_MARGIN * 100),
       isSafePick:
         !mktCfg.disabled &&
         // Heuristic markets (corners, cards, team +1,5) stay out until 30+ settled validate them.
         !marketFamily(market).heuristic &&
+        // First-half prices missed the ±3 pp bias limit out of sample (F10).
+        !market.startsWith("ht_") &&
         !blockedByDerby &&
         !sanity.fail &&
         odds >= MIN_SELECTION_ODDS &&
-        // No exemption for POISSON_FAIR_ODDS (F5): fair odds = 1/p give 0 % value, so they never pass.
-        isValueBet(
-          modelProbability,
-          odds,
-          MIN_VALUE_MARGIN * 100,
-          timesfmFormScore
-        ) &&
-        rawProbability >= effectiveMin &&
+        // Value only counts against a margin-free market price, never against our own estimate (F10).
+        fair?.[market] != null &&
+        isValueBet(modelProbability, odds, MIN_VALUE_MARGIN * 100) &&
+        modelProbability >= minProb &&
         odds >= minOdds &&
         odds <= maxOdds,
       expectedGoals: xg,

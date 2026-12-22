@@ -78,7 +78,7 @@ Ver [`NEON.md`](./NEON.md).
 
 ## Criterios Modo Seguro
 
-- Probabilidad del modelo ≥ **80%**
-- Cuotas tipicamente entre **1.15** y **1.35** (ajustable por pesos)
+- Value ≥ **3 %** contra el precio sin margen de Pinnacle (`odds.fair`); sin piso de probabilidad
+- Cuotas entre **1.40** y **1.85**
 
 Win Rate y ROI se calculan **solo** con boletos `WON` / `LOST`. Los `PENDING` no distorsionan el rendimiento.

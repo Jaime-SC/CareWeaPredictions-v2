@@ -154,6 +154,8 @@ export interface TeamStats {
 }
 
 export interface MatchOdds {
+  /** Margin-free probabilities: Pinnacle where it lists the market, else the displayed book. */
+  fair?: Partial<Record<MarketType, number>>;
   home: number;
   draw: number;
   away: number;
@@ -321,10 +323,8 @@ export interface MarketPrediction {
   market: MarketType;
   label: string;
   odds: number;
-  /** Calibrated (lib/probability-calibration): what edge, value, Kelly and the UI use. */
+  /** Margin-free market probability when there is a board, else our Poisson: edge, value, Kelly and the UI use it. */
   modelProbability: number;
-  /** Score before calibration: the minProbability floors (0.80–0.92) are on this scale. */
-  rawProbability: number;
   impliedProbability: number;
   edge: number;
   /**
