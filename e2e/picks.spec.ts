@@ -1,3 +1,4 @@
+import { chileDateOffset } from "@/lib/utils";
 import type { Page } from "@playwright/test";
 import { BANKROLL, countActions, expect, grantWrites, mockShellApis, test, useScenario, WRITE_PASSCODE } from "./fixtures";
 
@@ -45,7 +46,9 @@ test("filters live in the URL: country, league, date, and Back undoes them", asy
     const wheel = page.getByRole("spinbutton", { name: "Fecha" });
     await wheel.focus();
     await wheel.press("End");
+    await expect(page).toHaveURL(new RegExp(`fecha=${chileDateOffset(4)}`));
   } else {
+    await expect(page.getByRole("group", { name: "Fecha" }).getByRole("radio")).toHaveCount(5);
     await page.getByText("Mañana", { exact: true }).click();
   }
   await expect(page).toHaveURL(/fecha=\d{4}-\d{2}-\d{2}/);

@@ -1323,3 +1323,7 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
 - **Pendiente:** `loadFinishedFromApiCache` lee 120 filas de caché sin orden y une equipos por nombre parcial. Ya no
   afecta a las picks, solo a los avisos y a los partidos sin cuotas.
 - **Neon y API-Football:** solo lectura de Neon; 0 consultas a API-Football.
+
+### 2026-12-22 — Inicio ofrece cinco días
+- **Pedido de Jaime:** hoy, mañana y tres días más (antes, cuatro en total). Solo cambia `dateOptions` en `app/page.tsx`.
+- **Costo:** un día se calcula solo al abrirlo; el quinto gasta cuota de API-Football como cualquier otro.
