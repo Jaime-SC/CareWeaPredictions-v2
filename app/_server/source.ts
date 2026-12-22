@@ -57,7 +57,10 @@ const neon: DataSource = {
     // predict is bearer-guarded (F7: it spends API-Football quota); this call runs on the server only.
     const headers = env.CRON_SECRET ? { authorization: `Bearer ${env.CRON_SECRET}` } : undefined;
     const res = await predictGET(new NextRequest(`http://localhost/api/predict?${params}`, { headers }));
-    const body = (await res.json()) as { success?: boolean; error?: string; safePicks?: SafePickItem[]; predictions?: MatchPrediction[] };
+    const body = (await res.json()) as { success?: boolean; error?: string; code?: string; safePicks?: SafePickItem[]; predictions?: MatchPrediction[] };
+    // A day without fixtures is an empty day, not an outage.
+    // shortcut: predict also answers EMPTY when the API-Football plan blocks every date; telling them apart needs a backend change.
+    if (body.code === "EMPTY") return { picks: [], matches: [] };
     if (!res.ok || !body.success) throw new Error(body.error ?? `predict ${res.status}`);
     const predictions = body.predictions ?? [];
     const leagueOf = new Map(predictions.map((p) => [p.matchId, p.match.leagueId]));
