@@ -47,7 +47,6 @@ import {
   getLeagueWeight,
   getMarketWeight,
   loadModelWeights,
-  resolveMinProbability,
 } from "./model-weights";
 import {
   chileDateString,
@@ -184,43 +183,16 @@ function highCertaintyBonus(market: MarketType): number {
   return HIGH_CERTAINTY_MARKETS.has(market) ? 0.4 : 0;
 }
 
-/** Hard floor: every accumulator leg must be ≥ 80% model probability. */
-export const MIN_LEG_PROBABILITY = 0.8;
+/** Inert by design: odds ≤ 1.85 with ≥ 3 % value already mean p ≥ 0.556. The value filter does the selecting (F10). */
+export const MIN_LEG_PROBABILITY = PRESET_SAFE_MIN_PROBABILITY;
 
 export { MIN_SELECTION_ODDS };
-
-/** Fallback strict gate when weights file is missing. */
-export const STRICT_MIN_PROBABILITY = MIN_LEG_PROBABILITY;
-
-/** Backfill never goes below the 80% hard floor. */
-const FUN_BACKFILL_MIN_PROBABILITY = MIN_LEG_PROBABILITY;
-
-/** Floor used when backfilling safe / calibrated tickets. */
-const BACKFILL_MIN_PROBABILITY = MIN_LEG_PROBABILITY;
 
 /** Ideal per-leg odds so ~1.62^15 ≈ 130x (band 1.40–1.85 → ~150x–500x). */
 const FUN_TARGET_LEG_ODDS = 1.625;
 
 /** Default exact leg count for fun / accumulator tickets. */
 export const DEFAULT_TARGET_LEG_COUNT = 15;
-
-function getStrictMinProbability(): number {
-  // Accumulator hard floor always wins over a softer calibrated file value
-  return Math.max(
-    MIN_LEG_PROBABILITY,
-    loadModelWeights().global.strictMinProbability ?? STRICT_MIN_PROBABILITY
-  );
-}
-
-function getBackfillMinProbability(strategyMode?: StrategyMode): number {
-  if (strategyMode && isFunStrategy(strategyMode)) {
-    return FUN_BACKFILL_MIN_PROBABILITY;
-  }
-  return Math.max(
-    MIN_LEG_PROBABILITY,
-    loadModelWeights().global.backfillMinProbability ?? BACKFILL_MIN_PROBABILITY
-  );
-}
 
 /** Score how close odds are to the high-probability geometric mean (~1.22). */
 function funOddsFit(odds: number): number {
@@ -274,12 +246,12 @@ function riskAssessment(
   if (jointProbability >= 0.05) {
     return {
       riskLevel: "high",
-      riskLabel: "Modo Seguro / Alta Probabilidad (piso 80% por leg)",
+      riskLabel: "Modo Seguro / Alta Probabilidad (value ≥ 3 % por leg)",
     };
   }
   return {
     riskLevel: "extreme",
-    riskLabel: "Modo Seguro / Alta Probabilidad — pocas legs ≥80%",
+    riskLabel: "Modo Seguro / Alta Probabilidad — pocas legs con value",
   };
 }
 
@@ -334,7 +306,7 @@ export function buildSameGameBetBuilders(
   options?: { minValuePct?: number }
 ): SameGameBetBuilder[] {
   const minValuePct = options?.minValuePct ?? VALUE_MARGIN_THRESHOLD_PCT;
-  const primaryMinProb = 0.8;
+  const primaryMinProb = MIN_LEG_PROBABILITY;
   const secondaryMinProb = 0.7;
   const builders: SameGameBetBuilder[] = [];
 
@@ -357,7 +329,7 @@ export function buildSameGameBetBuilders(
       .filter(
         (m) =>
           BET_BUILDER_PRIMARY.has(m.market) &&
-          m.rawProbability >= primaryMinProb &&
+          m.modelProbability >= primaryMinProb &&
           m.isSafePick
       )
       .sort((a, b) => b.modelProbability - a.modelProbability)[0];
@@ -366,7 +338,7 @@ export function buildSameGameBetBuilders(
       .filter(
         (m) =>
           isBetBuilderSecondaryMarket(m.market) &&
-          m.rawProbability >= secondaryMinProb
+          m.modelProbability >= secondaryMinProb
       )
       .sort((a, b) => b.modelProbability - a.modelProbability)[0];
 
@@ -449,7 +421,7 @@ export function collectSafePicks(
     MIN_LEG_PROBABILITY,
     config.minProbability ??
       preset.minProbability ??
-      getStrictMinProbability()
+      MIN_LEG_PROBABILITY
   );
   const weights = loadModelWeights();
 
@@ -494,19 +466,10 @@ export function collectSafePicks(
       }
       const minProb = Math.max(
         MIN_LEG_PROBABILITY,
-        resolveContextMinProbability(
-          resolveMinProbability(
-            baseMinProb,
-            m.market,
-            resolved.leagueName,
-            weights,
-            resolved.leagueId
-          ),
-          resolved
-        )
+        resolveContextMinProbability(baseMinProb, resolved)
       );
       const clearsFloor =
-        m.rawProbability >= minProb &&
+        m.modelProbability >= minProb &&
         m.odds >= leagueMinOdds &&
         m.odds <= config.maxOdds;
       if (!clearsFloor) return false;
@@ -590,7 +553,7 @@ export function collectPicksWithBackfill(
 ): { pool: ParlayLeg[]; strictCount: number; backfilled: number } {
   const strictMin = Math.max(
     MIN_LEG_PROBABILITY,
-    config.minProbability ?? getStrictMinProbability()
+    config.minProbability ?? MIN_LEG_PROBABILITY
   );
 
   const strict = collectSafePicks(
@@ -611,9 +574,7 @@ export function collectPicksWithBackfill(
     matches,
     {
       ...config,
-      minProbability: getBackfillMinProbability(
-        resolveMode(config as ParlayConfig)
-      ),
+      minProbability: MIN_LEG_PROBABILITY,
       targetLegCount,
     },
     isFunStrategy(resolveMode(config as ParlayConfig)) ? "odds" : "probability"
@@ -730,7 +691,7 @@ export function generateParlay(
       MIN_LEG_PROBABILITY,
       config.minProbability ??
         preset.minProbability ??
-        getStrictMinProbability()
+        MIN_LEG_PROBABILITY
     ),
     targetLegCount: effectiveTarget,
     strategyMode,
@@ -884,7 +845,7 @@ function withFillNotice(
     if (backfillMeta && backfillMeta.backfilled > 0) {
       return {
         ...parlay,
-        fillNotice: `Filtro estricto (≥${(getStrictMinProbability() * 100).toFixed(0)}%): ${backfillMeta.strictCount} picks · se rellenaron ${backfillMeta.backfilled} slots con la siguiente mayor probabilidad para llegar a ${targetLegCount} legs`,
+        fillNotice: `Filtro estricto (≥${(MIN_LEG_PROBABILITY * 100).toFixed(0)}%): ${backfillMeta.strictCount} picks · se rellenaron ${backfillMeta.backfilled} slots con la siguiente mayor probabilidad para llegar a ${targetLegCount} legs`,
       };
     }
     return { ...parlay, fillNotice: undefined };
@@ -907,7 +868,7 @@ export function singleDayShortfallNotice(
 ): string | undefined {
   if (!singleDayLocked) return undefined;
   if (legCount >= targetLegCount) return undefined;
-  return `Se incluyeron los ${legCount} partidos disponibles para hoy (${matchPoolSize} fixtures con cuotas). Para alcanzar ${targetLegCount} legs con piso 80% / cuotas 1.40–1.85 / EV ≥ 3%, selecciona una fecha con más jornada elite o activa el rango de varios días.`;
+  return `Se incluyeron los ${legCount} partidos disponibles para hoy (${matchPoolSize} fixtures con cuotas). Para alcanzar ${targetLegCount} legs con value ≥ 3 % / cuotas 1.40–1.85 / EV ≥ 3%, selecciona una fecha con más jornada elite o activa el rango de varios días.`;
 }
 
 function emptyParlay(

@@ -271,7 +271,7 @@ real se mantiene al mínimo que Jaime fije.
 ### F10 — Mejoras del modelo, una por una
 **Regla:** cada cambio tiene hipótesis, criterio escrito antes y backtest sobre picks liquidados con fecha de corte.
 Solo entra si pasa el criterio de F9 fuera de muestra. Un cambio a la vez, en la Bitácora.
-- [ ] 1. Cola de candidatos ordenada por impacto esperado: cuota de cierre como señal, alineaciones y lesiones, forma reciente ponderada por rival
+- [x] 1. Cola de candidatos ordenada por impacto esperado: cuota de mercado como señal (aplicada, 2026-12-22), alineaciones y lesiones, forma reciente ponderada por rival (medida: no mejora al mercado)
 - [ ] 2. Por cada candidato: backtest, decisión (aplicar o descartar) y registro en la Bitácora
 - [ ] 3. Revisar cada mes si el ROI real sigue la línea de CLV; si no, el problema está en la ejecución (cuota tomada, stake), no en el modelo
 
@@ -1256,3 +1256,74 @@ _Una entrada por fase cerrada: fecha, qué se hizo, decisiones, pendientes._
   /api/predict` descartan los partidos iniciados antes de enriquecer (salvo consulta de un partido concreto), y la
   respuesta en caché también los quita al servirse. El criterio de ranking no cambia (probabilidad calibrada, luego edge).
 - **Prueba:** `verify-upcoming-picks` (7 casos), en `npm run verify`.
+
+### 2026-12-22 — F10 en curso: núcleo del modelo (hipótesis y criterio, escritos antes de medir)
+- **Rama:** `f10-model-core`. Muestra de F9 desde el 2026-12-04: 35 liquidadas, acierto 51,4 % contra 60,1 % de la
+  implícita, CLV medio −0,95 % (35 válidas). Sigue en **no decidido** (faltan 100), pero apunta en contra.
+- **Datos (solo lectura sobre la caché de Neon):** 2.049 partidos de ligas permitidas con resultado y tablero de cuotas
+  anterior al kickoff (mediana 9,8 h antes), y unos 49.000 partidos terminados desde agosto para estimar fuerzas.
+  **Se usan todos los partidos y no solo las picks liquidadas** (cambia la regla de F10): medir solo picks arrastra el
+  sesgo de selección y da 301 casos.
+- **Hipótesis, en orden:**
+  1. `estimateExpectedGoals` infla la λ local: divide los goles encajados por la media del lado equivocado y suma
+     `homeAdvantage` a unas medias que ya separan local y visita.
+  2. Fuerzas de ataque y defensa ajustadas por rival, con decaimiento y encogidas, ganan a la media de los últimos 5.
+  3. Mezclar con el mercado sin margen (logit p = mercado + w·(modelo − mercado)) gana a los dos por separado.
+- **Criterio:** se ajusta con kickoff < 2026-11-01 y se evalúa una vez con kickoff ≥ 2026-11-01. Un candidato entra si
+  su log-loss pareado contra el motor actual baja y el IC 95 % (bootstrap por partido) excluye 0, con |sesgo| ≤ 3 pp por
+  mercado. Entre empatados, el más simple. El rival a batir es **Pinnacle sin margen**: si la mezcla no le gana con el
+  IC fuera de 0, el modelo **no tiene ventaja demostrada** y se escribe así.
+
+#### Resultado (2026-12-22)
+- **Hipótesis 1, confirmada.** El motor daba λ media 2,14 / 1,09 contra 1,58 / 1,28 goles reales.
+- **Log-loss medio de 9 mercados** (1X2, doble oportunidad, goles, ambos marcan). Ajuste: 1.493 partidos; reservado: 538.
+
+  | | Ajuste | Reservado | Peor sesgo (reservado) |
+  |---|---|---|---|
+  | Pinnacle sin margen | 0,598 | 0,595 | −3,0 pp (empate) |
+  | **Motor nuevo, con cuotas** | **0,597** | **0,595** | −3,0 pp (empate) |
+  | **Motor nuevo, sin cuotas** | 0,631 | **0,619** | +2,2 pp (visita) |
+  | Motor anterior (calibrado) | — | 0,651 | −18,7 pp (más de 1,5) |
+
+  Pareado contra el motor anterior en el tramo reservado: con cuotas −0,056 (IC 95 % −0,067 a −0,045); Brier −0,026
+  (−0,030 a −0,021). El motor anterior se midió con los pesos por defecto, no con los de Neon.
+- **Hipótesis 2:** las fuerzas por rival (0,617 en ajuste) ganan al motor anterior, pero casi empatan con el simple
+  encogido (0,621) y exigen cargar miles de partidos por petición. **Descartada** por el criterio de "el más simple".
+- **Hipótesis 3, rechazada:** el mejor peso del modelo propio es **w = 0**; cualquier otro empeora a Pinnacle.
+  **El modelo no tiene ventaja demostrada sobre el mercado.**
+- **Qué cambia en código:**
+  - `odds.fair` (`lib/odds-mapper.ts`): probabilidad sin margen de Pinnacle; donde no publica, la de la casa mostrada.
+    Viene en la misma respuesta `/odds`: **0 consultas nuevas**.
+  - `lib/poisson.ts`: con cuotas, λ y probabilidades salen de `odds.fair`; el contexto queda solo como aviso. Sin
+    cuotas, fuerzas con el normalizador correcto y encogidas (prior de 10 partidos), sin el recorte de λ por cansancio
+    (empeoraba el ajuste: 0,6327 contra 0,6306).
+  - Fuera de la probabilidad: temperaturas de F5, techo de 0,92, factores Brier, `probabilityScale` y `tuning-config`.
+    Todos corregían la λ inflada. `rawProbability` desaparece: hay una sola escala.
+- **Dos cuotas mal leídas, corregidas:** "Empate no apuesta" mostraba la de **Ganador del 1.er tiempo** (id 13 en vez de
+  2; ejemplo real: 2,40 en vez de 1,40), y "Marca un equipo" buscaba en Par/Impar y nunca tenía cuota. Las `Prediction`
+  `dnb_*` ya guardadas tienen la cuota equivocada (no se tocan).
+- **Regla de pick segura (decisión de Jaime):** value ≥ 3 % contra el precio sin margen, **sin piso de 90 %** (con cuota
+  ≤ 1,85, una probabilidad real nunca llega). El ±1 pp de TimesFM sobre el umbral sale. La misma regla rige las
+  combinadas de `/api/parlay`. Simulado con la cadena en vivo completa: **32 picks en 2.031 partidos** (agosto a
+  diciembre), no las 15 que se le dijeron a Jaime al decidir: aquel conteo cubría 9 mercados, y aquí entran además
+  "Marca un equipo", "Empate no apuesta" y Menos de 4,5. La muestra no alcanza para medir su ganancia.
+- **Mercados que dan pick, medidos aparte:** "Marca un equipo", más de 0,5, menos de 4,5 y "Empate no apuesta" quedan
+  dentro de ±3 pp en el tramo reservado. **Primer tiempo queda fuera de las picks** (−3,3 y −3,5 pp; el 1X2 del primer
+  tiempo no se midió).
+- **Sin value contra la propia casa:** sin 1X2 de Pinnacle no hay pick en doble oportunidad ni "Empate no apuesta"; una
+  doble oportunidad sintética (la casa no la publica) tampoco cuenta.
+- **Límites de la medición:** el motor sin cuotas se puntuó más de una vez en el tramo reservado (al probar forma y
+  cansancio); la decisión sobre el cansancio salió del tramo de ajuste. Pinnacle se eligió por referencia, no por ganar:
+  empata con Bet365 (0,5978 y 0,5980 en ajuste; 0,5946 y 0,5939 en el reservado).
+- **Amistosos:** conservan el piso de 85 % (`resolveContextMinProbability`), así que ya no pueden dar pick. Se deja así.
+- **Ojo con F9:** corte de versión en la fecha del despliegue; medir desde ahí con `--from`. Con unas 7 picks al mes,
+  las 100 de F9 tardan más de un año. Los criterios de F9 no se tocan.
+- **Pista sin probar:** la mejor cuota entre todas las casas (1,40–1,85, value ≥ 1 %) rindió +12,3 % en ajuste (IC 2,3 a
+  21,9) y +6,0 % en el reservado (IC −9,0 a 20,8). No es evidencia suficiente; exigiría apostar en varias casas.
+- **Pendiente:** `loadFinishedFromApiCache` lee 120 filas de caché sin orden y une equipos por nombre parcial. Ya no
+  afecta a las picks, solo a los avisos y a los partidos sin cuotas.
+- **Neon y API-Football:** solo lectura de Neon; 0 consultas a API-Football.
+
+### 2026-12-22 — Inicio ofrece cinco días
+- **Pedido de Jaime:** hoy, mañana y tres días más (antes, cuatro en total). Solo cambia `dateOptions` en `app/page.tsx`.
+- **Costo:** un día se calcula solo al abrirlo; el quinto gasta cuota de API-Football como cualquier otro.

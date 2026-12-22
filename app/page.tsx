@@ -17,9 +17,9 @@ const GROUPS: LeagueGroup[] = PREDICTION_FILTER_COUNTRIES.map((country) => ({
   leagues: LEAGUE_IDS_BY_COUNTRY[country].flatMap((id) => ALLOWED_LEAGUES.filter((l) => l.id === id)),
 })).filter((g) => g.leagues.length > 0);
 
-/** Today and the next three days, Chile time. */
+/** Five days, today included, Chile time. */
 function dateOptions() {
-  return [0, 1, 2, 3].map((i) => {
+  return [0, 1, 2, 3, 4].map((i) => {
     const value = chileDateOffset(i);
     return { value, label: i === 0 ? "Hoy" : i === 1 ? "Mañana" : civilDay(value) };
   });

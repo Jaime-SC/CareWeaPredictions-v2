@@ -1,4 +1,4 @@
-import type { Match, MatchOdds, TeamStats } from "./types";
+import type { MarketType, Match, MatchOdds, TeamStats } from "./types";
 
 type ApiOddsValue = { value: string; odd: string };
 type ApiOddsBet = { id: number; name: string; values: ApiOddsValue[] };
@@ -14,6 +14,7 @@ export type ApiOddsFixture = {
 };
 
 const PREFERRED_BOOKMAKER_IDS = [8, 6, 11, 1, 4]; // Bet365, Bwin, 1xBet, 10Bet, Pinnacle
+const SHARP_BOOKMAKER_ID = 4; // Pinnacle: the usual sharp reference; it ties Bet365 on log-loss (docs/PLAN.md, F10)
 
 function parseOdd(raw: string | undefined): number | null {
   if (!raw) return null;
@@ -55,6 +56,65 @@ function betByName(
   return book.bets.find((b) =>
     wanted.some((w) => b.name.toLowerCase().includes(w))
   );
+}
+
+/** Remove the bookmaker margin (power method): find k with Σ (1/odds)^k = 1. */
+export function devig(odds: number[]): number[] {
+  const raw = odds.map((o) => 1 / o);
+  let lo = 0.5;
+  let hi = 2;
+  for (let i = 0; i < 50; i++) {
+    const k = (lo + hi) / 2;
+    if (raw.reduce((s, q) => s + q ** k, 0) > 1) lo = k;
+    else hi = k;
+  }
+  return raw.map((q) => q ** ((lo + hi) / 2));
+}
+
+/** [bet id, market, its label, opposite label, opposite market] */
+const TWO_WAY: Array<[number, MarketType, string, string, MarketType?]> = [
+  [5, "over_0_5", "over 0.5", "under 0.5"],
+  [5, "over_1_5", "over 1.5", "under 1.5"],
+  [5, "over_2_5", "over 2.5", "under 2.5"],
+  [5, "under_3_5", "under 3.5", "over 3.5"],
+  [5, "under_4_5", "under 4.5", "over 4.5"],
+  [6, "ht_over_0_5", "over 0.5", "under 0.5", "ht_under_0_5"],
+  [6, "ht_over_1_5", "over 1.5", "under 1.5", "ht_under_1_5"],
+  [8, "btts_yes", "yes", "no", "btts_no"],
+  [16, "home_scores", "over 0.5", "under 0.5"],
+  [16, "home_over_1_5", "over 1.5", "under 1.5"],
+  [17, "away_scores", "over 0.5", "under 0.5"],
+  [17, "away_over_1_5", "over 1.5", "under 1.5"],
+];
+
+/** Margin-free probability of every goal market the book prices on all its sides. */
+function fairFromBook(book: ApiOddsBookmaker): NonNullable<MatchOdds["fair"]> {
+  const fair: NonNullable<MatchOdds["fair"]> = {};
+  const threeWay = (id: number): number[] | null => {
+    const values = betById(book, id)?.values ?? [];
+    const odds = ["home", "draw", "away"].map((label) => findValue(values, label));
+    return odds.every((o) => o != null) ? devig(odds as number[]) : null;
+  };
+  const ft = threeWay(1);
+  if (ft) {
+    const [home, draw, away] = ft;
+    Object.assign(fair, {
+      home, draw, away, "1x": home + draw, x2: draw + away,
+      dnb_home: home / (home + away), dnb_away: away / (home + away),
+    });
+  }
+  const ht = threeWay(13);
+  if (ht) Object.assign(fair, { ht_home: ht[0], ht_draw: ht[1], ht_away: ht[2] });
+  for (const [id, market, label, opposite, oppositeMarket] of TWO_WAY) {
+    const values = betById(book, id)?.values ?? [];
+    const a = findValue(values, label);
+    const b = findValue(values, opposite);
+    if (a == null || b == null) continue;
+    const [p] = devig([a, b]);
+    fair[market] = p;
+    if (oppositeMarket) fair[oppositeMarket] = 1 - p;
+  }
+  return fair;
 }
 
 function normalizeImplied(
@@ -115,24 +175,28 @@ export function parseFixtureOdds(
     betById(book, 12) ?? betByName(book, "double chance");
   const ou = betById(book, 5) ?? betByName(book, "goals over/under", "over/under");
   const dnb =
-    betById(book, 13) ?? betByName(book, "draw no bet");
-  const homeScoreBet =
-    betById(book, 21) ??
-    betByName(book, "home team score", "team to score - home", "home will score");
-  const awayScoreBet =
-    betById(book, 22) ??
-    betByName(book, "away team score", "team to score - away", "away will score");
+    betById(book, 2) ?? betByName(book, "draw no bet"); // id 2 "Home/Away"; 13 is First Half Winner
 
   const { pHome, pDraw, pAway } = normalizeImplied(home, draw, away);
+
+  const sharp = item.bookmakers?.find((b) => b.id === SHARP_BOOKMAKER_ID && b.bets?.length);
+  const fair = { ...fairFromBook(book), ...(sharp ? fairFromBook(sharp) : {}) };
+  if (!sharp || !betById(sharp, 1)) {
+    // Derived from the shown book's own 1X2: value against them would only measure that book against itself.
+    for (const m of ["1x", "x2", "dnb_home", "dnb_away"] as const) delete fair[m];
+  }
 
   let doubleChance1X =
     (dc && findValue(dc.values, "home/draw", "1x", "home/draw")) ?? null;
   let doubleChanceX2 =
     (dc && findValue(dc.values, "draw/away", "x2", "draw/away")) ?? null;
+  // No double chance line: this price is synthetic and nobody offers it, so it must never count as value.
   if (doubleChance1X == null) {
+    delete fair["1x"];
     doubleChance1X = Number((1 / Math.max(0.05, pHome + pDraw)).toFixed(3));
   }
   if (doubleChanceX2 == null) {
+    delete fair.x2;
     doubleChanceX2 = Number((1 / Math.max(0.05, pAway + pDraw)).toFixed(3));
   }
 
@@ -147,17 +211,16 @@ export function parseFixtureOdds(
   const dnbAway =
     (dnb && findValue(dnb.values, "away", "2")) ?? 0;
 
-  const homeScores =
-    (homeScoreBet && findValue(homeScoreBet.values, "yes", "home")) ?? 0;
-  const awayScores =
-    (awayScoreBet && findValue(awayScoreBet.values, "yes", "away")) ?? 0;
-
   const homeTotals =
     betById(book, 16) ??
     betByName(book, "total - home", "home team total", "goals over/under home");
   const awayTotals =
     betById(book, 17) ??
     betByName(book, "total - away", "away team total", "goals over/under away");
+  const homeScores =
+    (homeTotals && findValue(homeTotals.values, "over 0.5")) ?? 0;
+  const awayScores =
+    (awayTotals && findValue(awayTotals.values, "over 0.5")) ?? 0;
   const homeOver15 =
     (homeTotals && findValue(homeTotals.values, "over 1.5")) ?? 0;
   const awayOver15 =
@@ -242,6 +305,7 @@ export function parseFixtureOdds(
     n != null && n > 1 ? n : undefined;
 
   return {
+    fair,
     home,
     draw,
     away,

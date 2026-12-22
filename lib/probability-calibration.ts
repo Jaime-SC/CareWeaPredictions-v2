@@ -1,6 +1,6 @@
 /**
- * Post-hoc calibration of the model probability + the metrics that justify it.
- * Pure (no Prisma): imported by lib/poisson.ts, the UI and offline scripts.
+ * Calibration metrics and temperature fit for scripts/analyze-calibration.ts. The live model no longer applies a
+ * temperature (F10): it starts from margin-free market probabilities. Pure (no Prisma).
  */
 
 export type MarketFamily = { key: string; label: string; heuristic: boolean };
@@ -121,33 +121,12 @@ export function fitCalibration(picks: SettledPick[]): CalibrationFit {
   return { global, groups };
 }
 
-/**
- * Fitted 2026-11-29: `npx tsx scripts/analyze-calibration.ts --from=2026-09-07` (257 settled real-odds picks,
- * kickoff 2026-09-07…2026-10-31, the MODEL_PROB_CEILING 0.92 regime). Out-of-sample it ties or beats the implied
- * probability on log-loss (docs/PLAN.md, F5). Temperatures compose: Prediction.modelProbability is stored calibrated
- * from F5 on, so a refit on those rows gives a residual b to MULTIPLY into these.
- */
-export const MODEL_CALIBRATION: CalibrationFit = {
-  global: 0.244,
-  groups: {
-    goals: 0.309,
-    ht_goals: 0.356,
-    double: 0.113,
-    btts: 0.136,
-    "1x2": 0.262,
-    team_goals: 0.25,
-    corners: 0.221,
-  },
-};
-
-// shortcut: fitted on picks only (raw ≥ 0.8), so longshots are extrapolated toward 0.5 and can look like value;
-// only safe picks (raw floor ≥ 0.8) reach the UI. Refit with all markets if non-pick markets are ever shown.
 export const applyTemperature = (p: number, b: number) => sigmoid(b * logit(p));
 
 export function calibratedProbability(
   p: number,
   market: string,
-  fit: CalibrationFit = MODEL_CALIBRATION
+  fit: CalibrationFit
 ): number {
   if (!Number.isFinite(p)) return p;
   return applyTemperature(p, fit.groups[marketFamily(market).key] ?? fit.global);

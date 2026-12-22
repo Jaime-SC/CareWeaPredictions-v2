@@ -240,6 +240,7 @@ function mockFunMatch(id: number): Match {
     },
     h2h: { homeWins: 3, draws: 1, awayWins: 1, avgGoals: 2.4 },
     odds: board({
+      fair: { home: 0.68, draw: 0.19, away: 0.13, over_1_5: 0.71, over_2_5: 0.45 },
       doubleChance1X: Number((1.45 + bump).toFixed(2)),
       over15: Number((1.48 + bump).toFixed(2)),
       under35: Number((1.52 + bump).toFixed(2)),
@@ -307,7 +308,7 @@ const checks = {
   noTruncate: dynamic.status === "OK",
   insufficient: short.status === "INSUFFICIENT_MATCHES",
   insufficientText: short.fillNotice === INSUFFICIENT_MATCHES_MESSAGE,
-  // F5: calibrated p drops the legs without value, so the fun ticket may come out shorter than 15.
+  // F10: only legs with value against the margin-free market stay, so the fun ticket may come out shorter than 15.
   funStill15:
     funParlay.legs.length >= 10 &&
     funParlay.legs.length <= 15 &&

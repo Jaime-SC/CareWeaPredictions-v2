@@ -163,9 +163,9 @@ clearTimesfmForecastCache();
 
 // ─── 1. Fail-open: no TimesFM → identical λ ─────────────────────────────────
 const match = baseMatch();
-const baseline = estimateExpectedGoals(match, undefined, { asOf });
+const baseline = estimateExpectedGoals(match, { asOf });
 clearTimesfmForecastCache();
-const baselineAgain = estimateExpectedGoals(match, undefined, { asOf });
+const baselineAgain = estimateExpectedGoals(match, { asOf });
 assert(
   baseline.home === baselineAgain.home && baseline.away === baselineAgain.away,
   "without TimesFM, λ must be stable"
@@ -186,7 +186,7 @@ primeTimesfmForecastAt(
   }),
   asOf
 );
-const boosted = estimateExpectedGoals(match, undefined, { asOf });
+const boosted = estimateExpectedGoals(match, { asOf });
 assert(
   boosted.home > baseline.home,
   `TimesFM high attack/defense weakness should lift λ home (${boosted.home} > ${baseline.home})`
@@ -211,7 +211,7 @@ primeTimesfmForecastAt(
   }),
   asOf
 );
-const dampened = estimateExpectedGoals(match, undefined, { asOf });
+const dampened = estimateExpectedGoals(match, { asOf });
 assert(
   dampened.home < baseline.home,
   `TimesFM low attack should reduce λ home (${dampened.home} < ${baseline.home})`

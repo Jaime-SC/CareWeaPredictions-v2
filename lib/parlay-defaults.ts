@@ -20,7 +20,7 @@ export interface StrategyPreset extends ParlayConfig {
 
 export const STRATEGY_LABELS: Record<StrategyMode, string> = {
   "daily-safe": "Picks Seguros Individuales",
-  "daily-fun": "Modo Seguro / Alta Probabilidad (Piso 80% por leg)",
+  "daily-fun": "Modo Seguro / Alta Probabilidad (value ≥ 3 % por leg)",
   "monopoly-asymmetry": BUILDER_MODES.MONOPOLY_ASYMMETRY.name,
 };
 
@@ -28,7 +28,7 @@ export const STRATEGY_PRESETS: Record<StrategyMode, StrategyPreset> = {
   "daily-safe": {
     strategyMode: "daily-safe",
     title: "Selección de Picks Seguros (Individuales)",
-    subtitle: `Apuestas sueltas · modelo ≥ ${Math.round(PRESET_SAFE_MIN_PROBABILITY * 100)}% · cuotas ${PRESET_ODDS_RANGE_LABEL} · EV ≥ ${PRESET_MIN_VALUE_MARGIN_PCT}% · 1U`,
+    subtitle: `Apuestas sueltas · cuotas ${PRESET_ODDS_RANGE_LABEL} · EV ≥ ${PRESET_MIN_VALUE_MARGIN_PCT}% · 1U`,
     badgeLabel: "Individuales",
     daysAhead: 0,
     riskTier: "safe",
@@ -43,9 +43,9 @@ export const STRATEGY_PRESETS: Record<StrategyMode, StrategyPreset> = {
   },
   "daily-fun": {
     strategyMode: "daily-fun",
-    title: "Modo Seguro / Alta Probabilidad (Piso 80% por leg)",
-    subtitle: `Piso 80% por leg · 15 legs · cuotas ${PRESET_ODDS_RANGE_LABEL} · EV ≥ ${PRESET_MIN_VALUE_MARGIN_PCT}% · objetivo ~150x–500x · 1U`,
-    badgeLabel: "Modo Seguro / Alta Probabilidad (Piso 80% por leg)",
+    title: "Modo Seguro / Alta Probabilidad (value ≥ 3 % por leg)",
+    subtitle: `15 legs · cuotas ${PRESET_ODDS_RANGE_LABEL} · EV ≥ ${PRESET_MIN_VALUE_MARGIN_PCT}% · objetivo ~150x–500x · 1U`,
+    badgeLabel: "Modo Seguro / Alta Probabilidad (value ≥ 3 % por leg)",
     daysAhead: 0,
     riskTier: "fun",
     /** Unit stake reference (1U) — no monetary display */
@@ -57,8 +57,7 @@ export const STRATEGY_PRESETS: Record<StrategyMode, StrategyPreset> = {
     targetLegCount: 15,
     minOdds: PRESET_MIN_ODDS,
     maxOdds: PRESET_MAX_ODDS,
-    /** Hard floor for every accumulator leg */
-    minProbability: 0.8,
+    minProbability: PRESET_SAFE_MIN_PROBABILITY,
   },
   "monopoly-asymmetry": {
     strategyMode: "monopoly-asymmetry",
